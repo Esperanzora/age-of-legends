@@ -1,10 +1,15 @@
-const CACHE='legends-v082-mobile-10';
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./style.css','./style.css?v=0.8.2','./game.js','./game.js?v=0.8.2','./manifest.json','./icon-192.png','./icon-512.png','./classic-theme.mp3','./sfx-age.wav','./sfx-arrow.wav','./sfx-build.wav','./sfx-cast.wav','./sfx-defeat.wav','./sfx-food.wav','./sfx-gather.wav','./sfx-gold.wav','./sfx-metal.wav','./sfx-order.wav','./sfx-raid.wav','./sfx-recruit.wav','./sfx-select.wav','./sfx-treasure.wav','./sfx-victory.wav','./sfx-wood.wav'])).then(()=>self.skipWaiting())));
+const CACHE='legends-v083-mobile-11';
+const THEME='dusk-theme.mp3';
+const SOUNDS=['age','beast','build','cast','collapse','defeat','food','gather','gold','order','raid','recruit','select','shield','siege','steel','treasure','victory','volley','wood'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll([
+  './','./index.html','./style.css','./style.css?v=0.8.3','./game.js','./game.js?v=0.8.3',
+  './manifest.json','./icon-192.png','./icon-512.png','./'+THEME,...SOUNDS.map(name=>'./sfx-'+name+'.wav')
+])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('legends-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 // Media players can request individual byte ranges, including offline. Serve
 // those ranges from the complete precached theme rather than a partial cache.
 async function musicResponse(request){
-  const cache=await caches.open(CACHE),full=await cache.match('./classic-theme.mp3');
+  const cache=await caches.open(CACHE),full=await cache.match('./'+THEME);
   if(!full)return fetch(request);
   const range=request.headers.get('Range');
   if(!range)return full;
@@ -18,6 +23,6 @@ async function musicResponse(request){
 }
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;
-  if(new URL(e.request.url).pathname.endsWith('/classic-theme.mp3'))e.respondWith(musicResponse(e.request));
+  if(new URL(e.request.url).pathname.endsWith('/'+THEME))e.respondWith(musicResponse(e.request));
   else e.respondWith(fetch(e.request,{cache:'no-cache'}).catch(()=>caches.match(e.request)));
 });

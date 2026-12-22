@@ -1,1 +1,33 @@
-<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=theme-color content="#243026"><link rel=manifest href="manifest.json"><link rel=apple-touch-icon href="icon-192.png"><link rel=stylesheet href="style.css?v=0.8.2"><title>Age of Legends</title></head><body><header><div class="header-top"><div><strong>AGE OF LEGENDS</strong> <span class="version">V0.8.2 Mobile</span></div><button id="music-toggle" type="button" aria-pressed="false">♫ Play music</button></div><div id=hud></div></header><audio id="music-track" src="classic-theme.mp3" preload="auto" loop playsinline></audio><main><section><canvas id=map width=900 height=590></canvas><div id=status aria-live=polite></div></section><aside id=controls></aside></main><script src="game.js?v=0.8.2"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#243026">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css?v=0.8.3">
+  <title>Age of Legends</title>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div><strong>AGE OF LEGENDS</strong> <span class="version">V0.8.3 Mobile</span></div>
+      <div class="audio-controls">
+        <button id="music-toggle" type="button" aria-pressed="false">♫ Play music</button>
+        <button id="sfx-toggle" type="button" aria-pressed="true" title="Toggle sound effects">SFX on</button>
+      </div>
+    </div>
+    <div id="hud"></div>
+  </header>
+  <audio id="music-track" src="dusk-theme.mp3" preload="auto" loop playsinline></audio>
+  <main>
+    <section>
+      <canvas id="map" width="900" height="590"></canvas>
+      <div id="status" aria-live="polite"></div>
+    </section>
+    <aside id="controls"></aside>
+  </main>
+  <script src="game.js?v=0.8.3"></script>
+</body>
+</html>
