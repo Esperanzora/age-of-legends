@@ -1,25 +1,86 @@
 'use strict';const c=document.querySelector('#map'),g=c.getContext('2d'),hud=document.querySelector('#hud'),status=document.querySelector('#status'),controls=document.querySelector('#controls');const N=[{x:85,y:90,k:'wood',r:48},{x:300,y:85,k:'gold',r:38},{x:95,y:480,k:'food',r:40},{x:390,y:490,k:'wood',r:48},{x:810,y:490,k:'gold',r:39}];const BALANCE={firstRaid:180,raidInterval:90,firstSpawn:60,spawnInterval:40,maxEnemy:8,raidSize:3,enemyDamage:.8,enemyTowerDamage:9};
-const BS={house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],griffin:[150,0,0,25,320,44,33,95,10]};
+const BS={house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],chimera:[150,0,0,25,320,44,33,95,10]};
 const AGES=[
-  {name:'Founding Age',cost:[0,0,0,0],time:0,unlock:'Basic economy, infantry and myth units'},
-  {name:'Bronze Age',cost:[150,0,60,0],time:8,unlock:'Cavalry and Better tools'},
-  {name:'Iron Age',cost:[200,0,100,0],time:12,unlock:'Ballista and Tempered arms'},
-  {name:'Ascendant Age',cost:[240,0,120,15],time:16,unlock:'Griffin and Stonework'}
+  {name:'Archaic Age',cost:[0,0,0,0],time:0,unlock:'Basic economy, infantry and myth units'},
+  {name:'Classical Age',cost:[150,0,60,0],time:8,unlock:'Hippikon and Better tools'},
+  {name:'Heroic Age',cost:[200,0,100,0],time:12,unlock:'Petrobolos and Tempered arms'},
+  {name:'Mythic Age',cost:[240,0,120,15],time:16,unlock:'Chimera and Stonework'}
 ];
 const TECHNOLOGIES={
   tools:{name:'Better tools',age:1,cost:[0,65,35,0],time:8,effect:'+25% gathering rate'},
   arms:{name:'Tempered arms',age:2,cost:[80,0,60,0],time:10,effect:'+20% military damage'},
   stone:{name:'Stonework',age:3,cost:[0,100,75,0],time:12,effect:'+25% building health and tower damage'}
 };
-const UNIT_AGE={cavalry:1,ballista:2,griffin:3};
-const UNIT_BUILDING={villager:'town',hoplite:'barracks',archer:'barracks',minotaur:'temple',cavalry:'barracks',ballista:'barracks',griffin:'temple'};
-const UNIT_NAMES={villager:'Villager',hoplite:'Hoplite',archer:'Archer',minotaur:'Minotaur',cavalry:'Cavalry',ballista:'Ballista',griffin:'Griffin'};
+const UNIT_AGE={cavalry:1,ballista:2,chimera:3};
+const UNIT_BUILDING={villager:'town',hoplite:'barracks',archer:'barracks',minotaur:'temple',cavalry:'barracks',ballista:'barracks',chimera:'temple'};
+const UNIT_NAMES={villager:'Villager',hoplite:'Hoplite',archer:'Toxotes',minotaur:'Minotaur',cavalry:'Hippikon',ballista:'Petrobolos',chimera:'Chimera'};
 const ranged=k=>k==='archer'||k==='ballista';
-const large=k=>k==='minotaur'||k==='griffin'||k==='cavalry'||k==='ballista';
+const large=k=>k==='minotaur'||k==='chimera'||k==='cavalry'||k==='ballista';
 const resources=['food','wood','gold','favor'];
 const costText=a=>a.map((v,i)=>v?v+' '+resources[i]:'').filter(Boolean).join(' · ');
-let ageIndex=0,research=null,completed=new Set(),activePanel='base';
-let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0).length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){uid=0;ageIndex=0;research=null;completed=new Set();activePanel='base';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;msg('Gather resources and build an army. First enemy raid in 3 minutes.');setPanel('base');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){let n=d(u,t),s=Math.min(US[u.k][7]*dt,Math.max(0,n-stop));if(n){u.x+=(t.x-u.x)*s/n;u.y+=(t.y-u.y)*s/n}return n<=stop+1}function hit(a,b,n){b.hp=Math.max(0,b.hp-n);shots.push([a.x,a.y,b.x,b.y,.15])}function formation(p,i,total){
+const GODS={
+  zeus:{name:'Zeus',passive:'Temples produce 15% more favor',power:'storm',symbol:'⚡'},
+  poseidon:{name:'Poseidon',passive:'Hippikons move 15% faster',power:'tide',symbol:'♆'},
+  hades:{name:'Hades',passive:'Buildings have 10% more health',power:'haven',symbol:'◆'}
+};
+const POWERS={
+  storm:{name:'Thunder Circle',cost:12,cooldown:45,age:0,radius:85,description:'55 damage to nearby enemies; 30 to buildings',color:'#ffe889'},
+  tide:{name:'Tidal Rally',cost:12,cooldown:45,age:0,radius:100,description:'Allies move 35% faster and deal 25% more damage for 12s',color:'#8be7ed'},
+  haven:{name:'Underworld Haven',cost:12,cooldown:45,age:0,radius:100,description:'Restore up to 45 health to allies and 90 to buildings',color:'#d9afff'},
+  harvest:{name:'Sacred Harvest',cost:10,cooldown:55,age:1,description:'Gain 70 food, 50 wood and 30 gold',color:'#d2eca3'}
+};
+let patron=null,powerAim=null,powerCooldowns={},effects=[];
+let ageIndex=0,research=null,completed=new Set(),activePanel='choose';
+let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0).length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){uid=0;patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){let n=d(u,t),s=Math.min(unitSpeed(u)*dt,Math.max(0,n-stop));if(n){u.x+=(t.x-u.x)*s/n;u.y+=(t.y-u.y)*s/n}return n<=stop+1}function unitSpeed(u){
+  return US[u.k][7]*(!u.side&&patron==='poseidon'&&u.k==='cavalry'?1.15:1)*(!u.side&&u.boostUntil>clock?1.35:1);
+}
+function choosePatron(key){
+  if(patron||!GODS[key])return;
+  patron=key;paused=false;
+  if(key==='hades')for(let b of B)if(!b.side&&b.hp>0){b.max*=1.1;b.hp*=1.1}
+  setPanel('base');
+  msg(GODS[key].name+' blesses your settlement. First raid in 3 minutes.');
+  update();
+}
+function isPowerAvailable(key){return !!patron&&(key==='harvest'||GODS[patron].power===key)}
+function powerWait(key){return Math.max(0,Math.ceil((powerCooldowns[key]||0)-clock))}
+function canCast(key){
+  const p=POWERS[key];return !!p&&isPowerAvailable(key)&&!paused&&!over&&ageIndex>=p.age&&R[3]>=p.cost&&powerWait(key)===0;
+}
+function beginPower(key){
+  if(!canCast(key))return;
+  mode=null;
+  if(key==='harvest'){castPower(key);return}
+  powerAim=key;
+  msg(POWERS[key].name+': tap '+(key==='storm'?'a group of enemies':key==='tide'?'a group of friendly units':'near your wounded units or damaged buildings')+' on the map.');
+  update();
+}
+function castPower(key,p){
+  if(!canCast(key))return false;
+  const power=POWERS[key];let countAffected=0;
+  if(key==='harvest'){
+    R[0]+=70;R[1]+=50;R[2]+=30;countAffected=1;
+    const home=town(0);if(home)effects.push({x:home.x,y:home.y,radius:65,color:power.color,time:1.8,total:1.8});
+  }else{
+    if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+    const inside=u=>u.hp>0&&d(u,p)<=power.radius;
+    if(key==='storm'){
+      for(const u of U.filter(u=>u.side&&inside(u))){hit(p,u,55);countAffected++}
+      for(const b of B.filter(b=>b.side&&inside(b))){hit(p,b,30);countAffected++}
+    }else if(key==='tide'){
+      for(const u of U.filter(u=>!u.side&&inside(u))){u.boostUntil=clock+12;countAffected++}
+    }else if(key==='haven'){
+      for(const u of U.filter(u=>!u.side&&inside(u)&&u.hp<u.max)){u.hp=Math.min(u.max,u.hp+45);countAffected++}
+      for(const b of B.filter(b=>!b.side&&inside(b)&&b.hp<b.max)){b.hp=Math.min(b.max,b.hp+90);countAffected++}
+    }
+    if(!countAffected){msg('No valid targets. Tap another location or cancel. Favor was not spent.');return false}
+    effects.push({x:p.x,y:p.y,radius:power.radius,color:power.color,time:1.8,total:1.8});
+  }
+  R[3]-=power.cost;powerCooldowns[key]=clock+power.cooldown;powerAim=null;
+  msg(power.name+(key==='harvest'?': resources granted!':' affected '+countAffected+' target'+(countAffected===1?'':'s')+'!'));
+  update();return true;
+}
+function hit(a,b,n){b.hp=Math.max(0,b.hp-n);shots.push([a.x,a.y,b.x,b.y,.15])}function formation(p,i,total){
   const cols=Math.min(4,Math.ceil(Math.sqrt(total))),rows=Math.ceil(total/cols);
   const col=i%cols,row=Math.floor(i/cols);
   return {x:Math.max(12,Math.min(888,p.x+(col-(Math.min(cols,total-row*cols)-1)/2)*24)),
@@ -32,7 +93,7 @@ function order(list,p,target=null){
   });
 }
 function canAdvance(){
-  return !paused&&!over&&!research&&ageIndex<AGES.length-1&&afford(AGES[ageIndex+1].cost);
+  return !!patron&&!paused&&!over&&!research&&ageIndex<AGES.length-1&&afford(AGES[ageIndex+1].cost);
 }
 function beginAge(){
   if(!canAdvance())return;
@@ -42,7 +103,7 @@ function beginAge(){
 }
 function canResearch(key){
   const tech=TECHNOLOGIES[key];
-  return !!tech&&!paused&&!over&&!research&&!completed.has(key)&&ageIndex>=tech.age&&afford(tech.cost);
+  return !!patron&&!!tech&&!paused&&!over&&!research&&!completed.has(key)&&ageIndex>=tech.age&&afford(tech.cost);
 }
 function beginTechnology(key){
   if(!canResearch(key))return;
@@ -66,7 +127,7 @@ function finishResearch(){
   research=null;
 }
 function canTrain(k){
-  return !paused&&!over&&!!US[k]&&count()<cap()&&afford(US[k].slice(0,4))&&ageIndex>=(UNIT_AGE[k]||0)&&has(UNIT_BUILDING[k]);
+  return !!patron&&!paused&&!over&&!!US[k]&&count()<cap()&&afford(US[k].slice(0,4))&&ageIndex>=(UNIT_AGE[k]||0)&&has(UNIT_BUILDING[k]);
 }
 function enemyUnits(u){return U.filter(v=>v.side!==u.side&&v.hp>0)}
 function engage(u,a,dt){
@@ -81,8 +142,9 @@ function engage(u,a,dt){
   if(d(u,a)<=range&&a.hp>0&&u.cd<=0){
     const armorBonus=!u.side&&u.k!=='villager'&&completed.has('arms')?1.2:1;
     const siegeBonus=u.k==='ballista'&&a.structure?2.5:1;
-    hit(u,a,US[u.k][5]*(u.side?BALANCE.enemyDamage:armorBonus)*siegeBonus);
-    u.cd=u.k==='ballista'?1.6:u.k==='minotaur'||u.k==='griffin'?1.4:1;
+    const rallyBonus=!u.side&&u.boostUntil>clock?1.25:1;
+    hit(u,a,US[u.k][5]*(u.side?BALANCE.enemyDamage:armorBonus)*siegeBonus*rallyBonus);
+    u.cd=u.k==='ballista'?1.6:u.k==='minotaur'||u.k==='chimera'?1.4:1;
   }
 }
 function separateUnits(dt){
@@ -106,6 +168,7 @@ function separateUnits(dt){
 }
 function step(dt){
   clock+=dt;
+  effects=effects.filter(e=>(e.time-=dt)>0);
   if(research){research.remaining-=dt;if(research.remaining<=1e-8)finishResearch()}
   for(let b of B){
     if(!b.hp)continue;
@@ -116,7 +179,7 @@ function step(dt){
       if(a&&b.cd<=0){hit(b,a,b.side?BALANCE.enemyTowerDamage:16*(completed.has('stone')?1.25:1));b.cd=1.2}
     }
   }
-  if(has('temple'))R[3]+=dt*.55;
+  if(has('temple'))R[3]+=dt*.55*(patron==='zeus'?1.15:1);
   if(Q.length){
     let q=Q[0];q.p+=dt/US[q.k][8];
     if(q.p>=1){
@@ -195,36 +258,50 @@ if(k==='cavalry'){
   line(x+3,y-6,x+19,y-28,'#5f4a30',2);
 }
 if(k==='ballista'){
-  rect(x-17,y-7,34,14,'#855a36');ell(x-13,y+8,7,7,'#493d2e');ell(x+13,y+8,7,7,'#493d2e');
-  line(x-19,y-9,x+19,y-9,'#cfb37a',4);line(x,y+3,x,y-23,'#d9c29e',3);
-  rect(x-6,y-5,12,5,col);
+  rect(x-16,y-3,32,10,'#855a36');ell(x-12,y+8,7,7,'#493d2e');ell(x+12,y+8,7,7,'#493d2e');
+  line(x-12,y-4,x+6,y-20,'#b08552',5);line(x+5,y-20,x+13,y-24,'#d6ba7e',4);
+  ell(x+14,y-25,7,5,'#8e8a76');rect(x-6,y-5,12,5,col);
 }
-if(k==='griffin'){
-  ell(x,y+1,17,11,'#b88c42');
-  g.fillStyle='#e3cf95';g.beginPath();g.moveTo(x-4,y-5);g.lineTo(x-27,y-24);g.lineTo(x-18,y-3);g.lineTo(x-29,y+1);g.lineTo(x-6,y+5);g.fill();
-  g.fillStyle='#e3cf95';g.beginPath();g.moveTo(x+4,y-5);g.lineTo(x+27,y-24);g.lineTo(x+18,y-3);g.lineTo(x+29,y+1);g.lineTo(x+6,y+5);g.fill();
-  ell(x,y-16,8,9,'#f2e1b0');g.fillStyle='#cc8c37';g.beginPath();g.moveTo(x+5,y-18);g.lineTo(x+14,y-14);g.lineTo(x+5,y-11);g.fill();rect(x-7,y-4,14,4,col);
-}if(u.carry)ell(x+10,y,5,6,'#e0b95c');if(k!=='villager'||u.hp<u.max)bar(u,y-35,26)}for(let s of shots)line(...s.slice(0,4),'#f5d181');if(mode)text('Place '+mode+' on clear ground',450,24,18);if(over){rect(0,215,900,155,'#29291f');text(town(0)?'VICTORY!':'DEFEAT',450,300,44)}}
+if(k==='chimera'){
+  ell(x,y+1,18,11,'#b88c42');ell(x-12,y-12,11,12,'#9a6339');ell(x-12,y-12,7,7,'#e3c080');
+  ell(x+6,y-15,6,9,'#c5b99d');line(x+3,y-20,x-1,y-27,'#f1e5c5',3);line(x+9,y-20,x+14,y-27,'#f1e5c5',3);
+  line(x+13,y+1,x+25,y-9,'#5b793e',4);ell(x+25,y-9,5,4,'#5b793e');rect(x-5,y-2,10,4,col);
+}
+if(!u.side&&u.boostUntil>clock){g.strokeStyle='#8be7ed';g.lineWidth=3;g.beginPath();g.ellipse(x,y+9,19,11,0,0,Math.PI*2);g.stroke()}
+if(u.carry)ell(x+10,y,5,6,'#e0b95c');if(k!=='villager'||u.hp<u.max)bar(u,y-35,26)}for(let s of shots)line(...s.slice(0,4),'#f5d181');
+for(const e of effects){g.save();g.globalAlpha=Math.min(1,e.time/e.total);g.strokeStyle=e.color;g.lineWidth=5;g.beginPath();g.arc(e.x,e.y,e.radius*(1.12-.12*e.time/e.total),0,Math.PI*2);g.stroke();g.restore()}
+if(!patron){rect(0,0,900,38,'#29291f');text('Choose your patron to begin',450,25,19)}
+if(powerAim){rect(0,0,900,38,'#29291f');text('Tap the map: '+POWERS[powerAim].name,450,25,19)}
+if(mode)text('Place '+mode+' on clear ground',450,24,18);if(over){rect(0,215,900,155,'#29291f');text(town(0)?'VICTORY!':'DEFEAT',450,300,44)}}
 const buttons={};
 function button(k,label,fn,panel='base'){
   let b=document.createElement('button');b.innerHTML=label;b.onclick=fn;b.className=panel;controls.append(b);buttons[k]=b;
 }
 function labelButton(key,label){const b=buttons[key];if(b&&b.innerHTML!==label)b.innerHTML=label}
 function setPanel(panel){
+  if(panel!==activePanel){mode=null;powerAim=null}
+  if(!patron&&panel!=='choose')return;
   activePanel=panel;controls.className='panel-'+panel;
   buttons.tabBase?.setAttribute?.('aria-pressed',String(panel==='base'));
   buttons.tabProgression?.setAttribute?.('aria-pressed',String(panel==='progression'));
+  buttons.tabDivine?.setAttribute?.('aria-pressed',String(panel==='divine'));
 }
 function army(){mode=null;S=U.filter(u=>!u.side&&u.k!=='villager')}
+const choiceIntro=document.createElement('div');choiceIntro.className='choice-intro choose';choiceIntro.textContent='Choose your patron god';controls.append(choiceIntro);
+for(const key of Object.keys(GODS)){
+  const god=GODS[key],power=POWERS[god.power];
+  button('choose_'+key,god.symbol+' '+god.name+'<small>'+god.passive+'</small><small>'+power.name+': '+power.description+'</small>',()=>choosePatron(key),'choose god-choice');
+}
 button('tabBase','Base & army',()=>setPanel('base'),'tab');
-button('tabProgression','Ages & research',()=>setPanel('progression'),'tab');
+button('tabProgression','Ages',()=>setPanel('progression'),'tab');
+button('tabDivine','Divine',()=>setPanel('divine'),'tab');
 button('all','All villagers',()=>{mode=null;S=U.filter(u=>!u.side&&u.k==='villager');msg('Villagers selected. Tap a resource, open ground or enemy.')});
 button('everyone','All units',()=>{mode=null;S=U.filter(u=>!u.side&&u.hp);msg(S.length+' units selected. Tap a destination or enemy.')});
 button('idle','Idle villager',()=>{mode=null;let u=U.find(u=>!u.side&&u.k==='villager'&&!u.job&&!u.t);if(u)S=[u]});
 button('army','Select army',army);
 button('attack','Army attack',()=>{if(paused||over)return;army();order(S,{x:720,y:285});S.forEach(u=>{u.t=null;u.aggressive=true});msg(S.length+' soldiers advancing together.')});
 button('defend','Defend base',()=>{if(paused||over)return;army();order(S,{x:340,y:285});msg('Army defending your base. Villagers defend nearby threats.')});
-button('cancel','Clear selection',()=>{S=[];mode=null});
+button('cancel','Clear selection',()=>{S=[];mode=null;powerAim=null});
 for(let k of ['house','barracks','temple','tower'])button(k,k+'<small>'+costText(bc(k))+'</small>',()=>{if(paused||over||!afford(bc(k)))return;mode=k;msg('Tap clear ground to build '+k)});
 for(let k in US)button(k,UNIT_NAMES[k],()=>{
   if(!canTrain(k))return;
@@ -232,15 +309,19 @@ for(let k in US)button(k,UNIT_NAMES[k],()=>{
 });
 button('advance','Advance age',beginAge,'progression');
 for(let key in TECHNOLOGIES)button(key,TECHNOLOGIES[key].name,()=>beginTechnology(key),'progression');
-button('pause','Pause',()=>{if(over)return;paused=!paused;update()},'global');
+const divineInfo=document.createElement('div');divineInfo.className='divine patron-info';controls.append(divineInfo);
+button('patronPower','Patron power',()=>{if(patron)beginPower(GODS[patron].power)},'divine');
+button('harvest','Sacred Harvest',()=>beginPower('harvest'),'divine');
+button('cancelPower','Cancel targeting',()=>{powerAim=null;msg('Divine power targeting cancelled.');update()},'divine');
+button('pause','Pause',()=>{if(over||!patron)return;paused=!paused;update()},'global');
 button('reset','Restart',()=>{if(confirm('Restart this match?'))reset()},'global');
 function update(){
   const age=AGES[ageIndex];
   const researchLabel=research?(research.kind==='age'?AGES[research.key].name:TECHNOLOGIES[research.key].name):'';
   const seconds=research?Math.max(0,Math.ceil(research.remaining)):0;
   const raidSeconds=Math.max(0,Math.ceil(raid-clock));
-  hud.textContent=`${age.name} | 🌾 ${Math.floor(R[0])}  |  🪵 ${Math.floor(R[1])}  |  🟡 ${Math.floor(R[2])}  |  ⚡ ${Math.floor(R[3])}  |  👤 ${count()}/${cap()}  |  Raid ${Math.floor(raidSeconds/60)}:${String(raidSeconds%60).padStart(2,'0')}${Q.length?' | Training '+UNIT_NAMES[Q[0].k]+' ('+Q.length+' queued)':''}${research?' | '+researchLabel+' '+seconds+'s':''}`;
-  for(let k of ['house','barracks','temple','tower'])buttons[k].disabled=paused||over||!afford(bc(k));
+  hud.textContent=`${age.name}${patron?' · '+GODS[patron].name:''} | 🌾 ${Math.floor(R[0])}  |  🪵 ${Math.floor(R[1])}  |  🟡 ${Math.floor(R[2])}  |  ⚡ ${Math.floor(R[3])}  |  👤 ${count()}/${cap()}  |  Raid ${Math.floor(raidSeconds/60)}:${String(raidSeconds%60).padStart(2,'0')}${Q.length?' | Training '+UNIT_NAMES[Q[0].k]+' ('+Q.length+' queued)':''}${research?' | '+researchLabel+' '+seconds+'s':''}`;
+  for(let k of ['house','barracks','temple','tower'])buttons[k].disabled=!patron||paused||over||!afford(bc(k));
   for(let k in US){
     buttons[k].disabled=!canTrain(k);
     const locked=ageIndex<(UNIT_AGE[k]||0);
@@ -249,12 +330,23 @@ function update(){
   }
   const next=AGES[ageIndex+1];
   buttons.advance.disabled=!canAdvance();
-  labelButton('advance',research?.kind==='age'?'Advancing: '+researchLabel+'<small>'+seconds+'s remaining</small>':next?'Advance to '+next.name+'<small>'+costText(next.cost)+' · '+next.time+'s</small><small>'+next.unlock+'</small>':'Ascendant Age reached<small>All ages unlocked</small>');
+  labelButton('advance',research?.kind==='age'?'Advancing: '+researchLabel+'<small>'+seconds+'s remaining</small>':next?'Advance to '+next.name+'<small>'+costText(next.cost)+' · '+next.time+'s</small><small>'+next.unlock+'</small>':'Mythic Age reached<small>All ages unlocked</small>');
   for(let key in TECHNOLOGIES){
     const tech=TECHNOLOGIES[key];buttons[key].disabled=!canResearch(key);
     const state=completed.has(key)?'Researched':research?.kind==='tech'&&research.key===key?seconds+'s remaining':ageIndex<tech.age?'Requires '+AGES[tech.age].name:costText(tech.cost)+' · '+tech.time+'s';
     labelButton(key,tech.name+'<small>'+tech.effect+'</small><small>'+state+'</small>');
   }
+  if(patron){
+    const g=GODS[patron],key=g.power;
+    divineInfo.textContent=g.symbol+' '+g.name+' · '+g.passive;
+    for(const [buttonKey,powerKey] of [['patronPower',key],['harvest','harvest']]){
+      const p=POWERS[powerKey],wait=powerWait(powerKey);
+      buttons[buttonKey].disabled=!canCast(powerKey);
+      const availability=ageIndex<p.age?'Requires '+AGES[p.age].name:wait?'Ready in '+wait+'s':p.cost+' favor · '+p.cooldown+'s cooldown';
+      labelButton(buttonKey,p.name+'<small>'+p.description+'</small><small>'+availability+'</small>');
+    }
+  }
+  buttons.cancelPower.disabled=!powerAim;
   buttons.pause.textContent=paused?'Resume':'Pause';
 }
-c.onpointerdown=e=>{if(paused||over)return;let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));mode=null;update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp)continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];msg(tapped.k+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){order(S,p,target);msg(S.length+' units attacking '+target.k+'!');return}let n=N.find(n=>d(n,p)<n.r+15);order(S,p);if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>{u.job=n;u.ox=(i%4-1.5)*24;u.oy=Math.floor(i/4)*22;u.t={x:n.x+u.ox,y:n.y+25+u.oy}});msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden){paused=true;update()}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
+c.onpointerdown=e=>{if(!patron||paused||over)return;let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));mode=null;update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp)continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){order(S,p,target);msg(S.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>d(n,p)<n.r+15);order(S,p);if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>{u.job=n;u.ox=(i%4-1.5)*24;u.oy=Math.floor(i/4)*22;u.t={x:n.x+u.ox,y:n.y+25+u.oy}});msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden&&patron){paused=true;update()}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
