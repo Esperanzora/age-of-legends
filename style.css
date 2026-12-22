@@ -1,30 +1,55 @@
-*{box-sizing:border-box}body{margin:0;background:#29291f;color:#f4e5c4;font:14px Georgia,serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}header{padding:8px;background:#403525}header span{font-size:11px;color:#d8bd81}#hud{margin-top:5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}main{display:flex;flex-direction:column}section{min-width:0}canvas{display:block;width:100%;height:auto;touch-action:none;background:#819b58}#status{padding:8px;min-height:36px}aside{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:6px}button{min-height:44px;background:#51442f;color:#fff0d1;border:1px solid #a48c5b;border-radius:5px;font:inherit;padding:4px}button:disabled{opacity:.4}button small{display:block;font-size:10px} @media(orientation:landscape){main{flex-direction:row;height:calc(100dvh - 60px)}section{flex:1;display:flex;flex-direction:column;align-items:center}canvas{width:auto;max-width:100%;height:auto;max-height:calc(100dvh - 100px);object-fit:contain}aside{width:30%;overflow:auto;align-content:start;grid-template-columns:repeat(2,1fr)}#status{font-size:12px}}
-
-/* Suppress double-tap zoom without suppressing normal scrolling or pinch zoom. */
+*{box-sizing:border-box}
+html{background:#202920}
+body{margin:0;background:#242e25;color:#f6e9d1;font:14px Georgia,serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:9px 10px 7px;background:linear-gradient(115deg,#394537,#2a3429);border-bottom:1px solid #a79565}
+header strong{letter-spacing:.12em;color:#f0d394;font-size:15px}
+header>span{font:11px system-ui,sans-serif;color:#bfbfa7;margin-left:4px}
+#hud{margin-top:7px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.hud-chip,.age-chip{display:inline-flex;gap:5px;align-items:center;white-space:nowrap;padding:4px 6px;border:1px solid #56634a;background:#273227;border-radius:4px;line-height:1.1;font:12px system-ui,sans-serif}
+.hud-label{color:#c2c4a9}.hud-chip b{color:#f5e6c7;font-variant-numeric:tabular-nums}
+.age-chip{border-color:#97835a;background:#4b4833;color:#f3ddad;font-weight:600}
+.raid-chip{background:#573c34;border-color:#8f6650}.raid-chip .hud-label{color:#f0bd9d}
+.progress-chip{border-color:#6b8189;background:#34464b}
+main{display:flex;flex-direction:column;gap:5px}
+section{min-width:0;background:#202820}
+canvas{display:block;width:100%;height:auto;touch-action:none;background:#243026;object-fit:contain}
+#status{padding:8px 10px;min-height:36px;color:#f1dcb1;border-top:1px solid #566348;line-height:1.35}
+aside{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:7px 8px 10px;align-content:start;background:#30392c}
+button{min-height:44px;background:linear-gradient(#59604a,#444a38);color:#fff1d4;border:1px solid #85815d;border-radius:5px;font:inherit;padding:6px 4px;line-height:1.2;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button:active:not(:disabled){background:#7c704b}
+button:disabled{opacity:.43;cursor:default}
+button small{display:block;color:#d6d5bc;font:10px/1.35 system-ui,sans-serif;margin-top:4px}
+button:focus-visible{outline:2px solid #ecd391;outline-offset:1px}
 html,body,button,aside{touch-action:manipulation}
-button{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
-
-/* Three evenly sized sticky navigation buttons, independent of the grid below. */
-#controls{grid-template-columns:repeat(6,minmax(0,1fr));align-content:start}
 #controls button{grid-column:span 2}
-#controls .tab{grid-column:span 2;font-weight:bold;min-height:38px;background:#393328;font-size:12px}
-#controls .tab[aria-pressed="true"]{background:#725d37;border-color:#ebc575;color:#fff0d1}
+#controls .tab{grid-column:span 2;font-weight:bold;min-height:40px;background:#28352c;font:600 12px system-ui,sans-serif;color:#cbc9b1}
+#controls .tab[aria-pressed="true"]{background:#74603d;border-color:#e2c382;color:#fff1d3}
 #controls:not(.panel-choose) .choose,
 #controls.panel-choose .tab,#controls.panel-choose .base,#controls.panel-choose .progression,#controls.panel-choose .divine,#controls.panel-choose .global,
 #controls.panel-base .progression,#controls.panel-base .divine,
 #controls.panel-progression .base,#controls.panel-progression .divine,
 #controls.panel-divine .base,#controls.panel-divine .progression{display:none}
 #controls .progression,#controls .divine,#controls .god-choice{grid-column:span 6;min-height:62px}
-#controls .choice-intro,#controls .patron-info{grid-column:span 6;padding:9px 6px;font-weight:bold;line-height:1.45}
-#controls .god-choice{padding:12px;text-align:left;font-weight:bold;background:#51432d;min-height:84px;font-size:16px}
+#controls .choice-intro,#controls .patron-info,#controls .panel-heading{grid-column:span 6}
+#controls .panel-heading{padding:9px 2px 1px;color:#c8bea0;font:600 11px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;border-top:1px solid #596047;margin-top:3px}
+#controls .choice-intro,#controls .patron-info{padding:9px 6px;font-weight:bold;line-height:1.45}
+#controls .god-choice{padding:12px;text-align:left;font-weight:bold;background:linear-gradient(115deg,#5e593e,#414a37);min-height:84px;font-size:16px}
 #controls .god-choice small{font-size:12px;font-weight:normal;line-height:1.4;margin-top:5px}
-#controls .divine small,#controls .progression small{line-height:1.35;margin-top:3px}
-#controls .patron-info{color:#ead39e;background:#3c3427;border:1px solid #796240;border-radius:5px}
-@media (orientation:landscape){
-  #controls button{grid-column:span 3}
-  #controls .tab{grid-column:span 2;position:sticky;top:0;z-index:1}
-  #controls .progression,#controls .divine,#controls .god-choice{grid-column:span 6}
+#controls .patron-info{color:#ead39e;background:#394333;border:1px solid #86714a;border-radius:5px}
+#controls .build-action{background:linear-gradient(#676048,#514832)}
+#controls .recruit-action{background:linear-gradient(#4f6170,#3c4d58);border-color:#73838a}
+#controls .global{background:#343e33;font:12px system-ui,sans-serif;margin-top:3px}
+@media(orientation:landscape){
+ body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+ header{flex:none;padding:6px 10px}
+ #hud{margin-top:4px;gap:3px}
+ .hud-chip,.age-chip{padding:3px 5px;font-size:11px}
+ main{flex:1;min-height:0;flex-direction:row;gap:0}
+ section{flex:1;min-height:0;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+ canvas{flex:1;min-height:0;width:100%;height:100%;object-fit:contain}
+ #status{font-size:12px;flex:none}
+ aside{width:clamp(210px,32vw,360px);overflow-y:auto;border-left:1px solid #6c6d50;padding-top:6px}
+ #controls button{grid-column:span 3}
+ #controls .tab{grid-column:span 2;position:sticky;top:0;z-index:1}
+ #controls .progression,#controls .divine,#controls .god-choice{grid-column:span 6}
 }
-
-/* Scout controls stay within the base command grid. */
-#controls button.base:focus-visible{outline:2px solid #e6cd83;outline-offset:1px}
