@@ -1,4 +1,4 @@
-'use strict';const c=document.querySelector('#map'),g=c.getContext('2d'),hud=document.querySelector('#hud'),status=document.querySelector('#status'),controls=document.querySelector('#controls');const N=[{x:85,y:90,k:'wood',r:48},{x:300,y:85,k:'gold',r:38},{x:95,y:480,k:'food',r:40},{x:390,y:490,k:'wood',r:48},{x:810,y:490,k:'gold',r:39}];const BALANCE={firstRaid:180,raidInterval:90,firstSpawn:60,spawnInterval:40,maxEnemy:8,raidSize:3,enemyDamage:.8,enemyTowerDamage:9};
+'use strict';const c=document.querySelector('#map'),g=c.getContext('2d'),hud=document.querySelector('#hud'),status=document.querySelector('#status'),controls=document.querySelector('#controls');const N=[{x:85,y:90,k:'wood',r:48},{x:300,y:85,k:'gold',r:38},{x:95,y:480,k:'food',r:40},{x:390,y:490,k:'wood',r:48},{x:810,y:490,k:'gold',r:39},{x:865,y:225,k:'wood',r:37},{x:685,y:525,k:'food',r:36}];const BALANCE={firstRaid:180,raidInterval:90,firstSpawn:60,spawnInterval:40,maxEnemy:8,raidSize:3,enemyDamage:.8,enemyTowerDamage:9};
 const BS={house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],chimera:[150,0,0,25,320,44,33,95,10],parker:[0,0,0,0,65,0,0,130,0]};
 const AGES=[
   {name:'Archaic Age',cost:[0,0,0,0],time:0,unlock:'Basic economy, infantry and myth units'},
@@ -37,7 +37,7 @@ let ageIndex=0,research=null,completed=new Set(),activePanel='choose';
 const CELL=20,COLS=Math.ceil(900/CELL),ROWS=Math.ceil(590/CELL);
 let seen=new Uint8Array(COLS*ROWS),visible=new Uint8Array(COLS*ROWS),rememberedBuildings=new Map(),exploredPercent=0,nextVision=0;
 const VISION={villager:110,hoplite:145,archer:175,minotaur:150,cavalry:180,ballista:190,chimera:175,parker:200,town:265,tower:210,house:95,barracks:125,temple:125};
-let treasures=[];
+let treasures=[],enemyResources=[0,0,0,0],enemyQueue=null,enemySpent=0;
 const TREASURES=[
   {x:525,y:80,loot:[0,40,0,0],label:'40 wood'},
   {x:540,y:530,loot:[0,0,35,0],label:'35 gold'},
@@ -143,7 +143,153 @@ function scoutStep(u,dt){
   }
 }
 
-let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0&&u.k!=='parker').length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){uid=0;seen.fill(0);visible.fill(0);rememberedBuildings=new Map();exploredPercent=0;nextVision=0;treasures=TREASURES.map(t=>({...t,collected:false}));patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('parker',325,390,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;refreshVision();msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){let n=d(u,t),s=Math.min(unitSpeed(u)*dt,Math.max(0,n-stop));if(n){u.x+=(t.x-u.x)*s/n;u.y+=(t.y-u.y)*s/n}return n<=stop+1}function unitSpeed(u){
+const NAV_SIZE=20,NAV_COLS=Math.ceil(900/NAV_SIZE),NAV_ROWS=Math.ceil(590/NAV_SIZE);
+let navGrid=new Uint8Array(NAV_COLS*NAV_ROWS),navRevision=0,navSignature='',obstacles=[],navLinks=[];
+const clampPoint=p=>({x:Math.max(12,Math.min(888,p.x)),y:Math.max(20,Math.min(570,p.y))});
+function footprint(b){
+  return {x:b.x,y:b.y,hx:b.w*.5,hy:b.h*.32};
+}
+function obstacleAt(p){
+  for(const o of obstacles){
+    if(o.r){const dx=p.x-o.x,dy=p.y-o.y;if(dx*dx+dy*dy<o.r*o.r)return true}
+    else if(Math.abs(p.x-o.x)<o.hx&&Math.abs(p.y-o.y)<o.hy)return true;
+  }
+  return false;
+}
+const navPoints=Array.from({length:NAV_COLS*NAV_ROWS},(_,i)=>clampPoint({x:(i%NAV_COLS)*NAV_SIZE+NAV_SIZE/2,y:Math.floor(i/NAV_COLS)*NAV_SIZE+NAV_SIZE/2}));
+function navPoint(i){return navPoints[i]}
+function navIndex(p){return Math.max(0,Math.min(NAV_ROWS-1,Math.floor(p.y/NAV_SIZE)))*NAV_COLS+Math.max(0,Math.min(NAV_COLS-1,Math.floor(p.x/NAV_SIZE)))}
+function segmentClear(a,b){
+  const length=d(a,b),steps=Math.ceil(length/7);
+  for(let i=0;i<=steps;i++){
+    const f=steps?i/steps:0;
+    if(obstacleAt({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}))return false;
+  }
+  return true;
+}
+function refreshNavigation(force=false){
+  const live=B.filter(b=>b.hp>0);
+  const signature=live.map(b=>[b.k,b.x,b.y,b.w,b.h].join(':')).join('|');
+  if(!force&&signature===navSignature)return;
+  navSignature=signature;navRevision++;
+  obstacles=N.map(n=>({x:n.x,y:n.y,r:n.r*.63+7}));
+  for(const b of live){const f=footprint(b);obstacles.push({...f,hx:f.hx+7,hy:f.hy+7})}
+  for(let i=0;i<navGrid.length;i++)navGrid[i]=obstacleAt(navPoint(i))?1:0;
+  navLinks=Array.from({length:navGrid.length},()=>[]);
+  for(let i=0;i<navGrid.length;i++){
+    if(navGrid[i])continue;
+    const x=i%NAV_COLS,y=Math.floor(i/NAV_COLS);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy)continue;
+      const nx=x+dx,ny=y+dy;if(nx<0||nx>=NAV_COLS||ny<0||ny>=NAV_ROWS)continue;
+      const j=ny*NAV_COLS+nx;if(navGrid[j])continue;
+      if(dx&&dy&&(navGrid[y*NAV_COLS+nx]||navGrid[ny*NAV_COLS+x]))continue;
+      if(segmentClear(navPoint(i),navPoint(j)))navLinks[i].push(j);
+    }
+  }
+}
+function nearestOpen(p){
+  const index=navIndex(p);if(!navGrid[index]&&segmentClear(p,navPoint(index)))return index;
+  let best=-1,bestDist=Infinity;
+  for(let i=0;i<navGrid.length;i++)if(!navGrid[i]){
+    const q=navPoint(i),dist=(p.x-q.x)**2+(p.y-q.y)**2;
+    if(dist<bestDist){bestDist=dist;best=i}
+  }
+  return best;
+}
+function navPlan(from,requested){
+  const goal=clampPoint(requested);
+  if(!obstacleAt(from)&&!obstacleAt(goal)&&segmentClear(from,goal))return [goal];
+  const start=nearestOpen(from),end=nearestOpen(goal);
+  if(start<0||end<0)return [];
+  const n=navGrid.length,prev=new Int32Array(n).fill(-1),cost=new Float64Array(n).fill(Infinity);
+  const open=[start],inOpen=new Uint8Array(n),closed=new Uint8Array(n);
+  inOpen[start]=1;cost[start]=0;
+  const endPoint=navPoint(end);
+  const estimate=i=>d(navPoint(i),endPoint);
+  let closest=start,closestDist=estimate(start);
+  while(open.length){
+    let oi=0,best=Infinity;
+    for(let j=0;j<open.length;j++){const i=open[j],score=cost[i]+estimate(i);if(score<best){best=score;oi=j}}
+    const i=open[oi];open[oi]=open[open.length-1];open.pop();inOpen[i]=0;
+    if(closed[i])continue;closed[i]=1;
+    const dist=estimate(i);if(dist<closestDist){closest=i;closestDist=dist}
+    if(i===end){closest=end;break}
+    for(const j of navLinks[i]){
+      if(closed[j])continue;
+      const g=cost[i]+d(navPoint(i),navPoint(j));
+      if(g>=cost[j])continue;
+      cost[j]=g;prev[j]=i;if(!inOpen[j]){open.push(j);inOpen[j]=1}
+    }
+  }
+  let raw=[];
+  for(let i=closest;i>=0;i=prev[i]){raw.push(navPoint(i));if(i===start)break}
+  raw.reverse();
+  if(closest===end&&!obstacleAt(goal)&&segmentClear(raw.at(-1),goal))raw.push(goal);
+  // Simplify the path by skipping grid points when the straight segment is clear.
+  const result=[];let current=from,i=0;
+  if(obstacleAt(from)){result.push(raw[0]);current=raw[0];i=1}
+  while(i<raw.length){
+    let j=raw.length-1;
+    while(j>i&&!segmentClear(current,raw[j]))j--;
+    if(!segmentClear(current,raw[j]))break;
+    result.push(raw[j]);current=raw[j];i=j+1;
+  }
+  return result;
+}
+function travel(u,target,dt){
+  const goal=clampPoint(target);
+  if(!u.nav||u.nav.revision!==navRevision||d(u.nav.request,goal)>12||(!u.nav.route.length&&d(u.nav.request,goal)>2)){
+    u.nav={request:goal,revision:navRevision,route:navPlan(u,goal)};
+  }
+  const route=u.nav.route;
+  if(!route.length)return true;
+  const p=route[0],dist=d(u,p);
+  const amount=Math.min(dist,unitSpeed(u)*dt);
+  let proposed=dist?{x:u.x+(p.x-u.x)*amount/dist,y:u.y+(p.y-u.y)*amount/dist}:p;
+  if(obstacleAt(proposed)&&!obstacleAt(u)){u.nav=null;return false}
+  u.x=proposed.x;u.y=proposed.y;
+  if(dist<=amount+.01){route.shift();return !route.length}
+  return false;
+}
+function gatherPoint(u){
+  const n=u.job;
+  return clampPoint({x:n.x+(u.ox||0),y:n.y+n.r*.69+12+(u.oy||0)});
+}
+function depositPoint(u){
+  const h=town(u.side);if(!h)return null;
+  return clampPoint({x:h.x+(u.ox||0),y:h.y+h.h*.32+33+(u.oy||0)});
+}
+function assignWorker(u,n,i=0){
+  u.job=n;u.ox=(i%4-1.5)*24;u.oy=Math.floor(i/4)*22;u.ret=false;
+  u.carry=0;u.t=gatherPoint(u);u.target=null;u.nav=null;
+}
+function enemyRecruitment(dt){
+  if(enemyQueue){
+    const b=B.find(b=>b.side&&b.hp&&b.k==='barracks'&&b.p===1);
+    if(!b){enemyQueue.cost.forEach((v,i)=>enemyResources[i]+=v);enemyQueue=null}
+    else{
+      enemyQueue.remaining-=dt;
+      if(enemyQueue.remaining<=0){
+        U.push(unit(enemyQueue.k,b.x-40,b.y+65,1));enemyQueue=null;
+      }
+    }
+  }
+  if(clock<spawn)return;
+  spawn+=BALANCE.spawnInterval;
+  const b=B.find(b=>b.side&&b.hp&&b.k==='barracks');
+  if(!b||enemyQueue||U.filter(u=>u.side&&u.hp&&combatant(u)).length>=BALANCE.maxEnemy)return;
+  // Respond to nearby visible threats; otherwise diversify infantry and archers.
+  const threats=U.filter(u=>!u.side&&u.hp&&combatant(u)&&B.some(f=>f.side&&f.hp&&d(f,u)<200));
+  const melee=threats.filter(u=>!ranged(u.k)).length,rangedCount=threats.length-melee;
+  let k=threats.length>=2?(melee>rangedCount?'archer':'hoplite'):(Math.floor(clock/BALANCE.spawnInterval)%2?'hoplite':'archer');
+  const affordable=k=>US[k].slice(0,4).every((v,i)=>enemyResources[i]>=v);
+  if(!affordable(k))k=k==='hoplite'?'archer':'hoplite';
+  if(!affordable(k))return;
+  const cost=US[k].slice(0,4);cost.forEach((v,i)=>{enemyResources[i]-=v;enemySpent+=v});
+  enemyQueue={k,cost,remaining:US[k][8]};
+}
+let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0&&u.k!=='parker').length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){uid=0;enemyResources=[180,130,130,0];enemyQueue=null;enemySpent=0;navSignature='';seen.fill(0);visible.fill(0);rememberedBuildings=new Map();exploredPercent=0;nextVision=0;treasures=TREASURES.map(t=>({...t,collected:false}));patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('parker',325,390,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1),unit('villager',720,445,1),unit('villager',820,460,1),unit('villager',835,285,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;refreshNavigation(true);U.filter(u=>u.side&&u.k==='villager').forEach((u,i)=>assignWorker(u,[N[6],N[4],N[5]][i],i));refreshVision();msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){if(d(u,t)<=stop+0.5&&!obstacleAt(u))return true;return travel(u,t,dt)}function unitSpeed(u){
   return US[u.k][7]*(!u.side&&patron==='poseidon'&&u.k==='cavalry'?1.15:1)*(!u.side&&u.boostUntil>clock?1.35:1);
 }
 function choosePatron(key){
@@ -202,8 +348,8 @@ function hit(a,b,n){if(b.k==='parker')return;b.hp=Math.max(0,b.hp-n);shots.push(
 }
 function order(list,p,target=null){
   list.forEach((u,i)=>{
-    u.job=null;u.carry=0;u.ret=false;u.aggressive=false;u.target=target;u.lastTargetPosition=null;
-    u.defenseTarget=null;u.t=target?null:formation(p,i,list.length);
+    u.job=null;u.carry=0;u.ret=false;u.aggressive=false;u.guardPoint=null;u.target=target;u.lastTargetPosition=null;
+    u.defenseTarget=null;u.nav=null;u.t=target?null:formation(p,i,list.length);
     if(u.k==='parker'){u.autoScout=false;u.retreating=false;u.target=null;if(target)u.t=null}
   });
 }
@@ -246,15 +392,25 @@ function canTrain(k){
 }
 function enemyUnits(u){return U.filter(v=>v.side!==u.side&&v.hp>0&&v.k!=='parker'&&(u.side||canSee(v)))}
 function engage(u,a,dt){
-  const range=US[u.k][6]+(a.structure?Math.min(a.w,a.h)*.4:0);
-  // Each melee fighter approaches a different position around its target.
-  const angle=u.id*2.399963229728653;
-  const melee=!ranged(u.k);
-  const aim=melee?{x:a.x+Math.cos(angle)*(range-4),y:a.y+Math.sin(angle)*(range-4)}:a;
-  if(d(u,a)>range){
-    move(u,aim,dt,melee?0:range-5);
+  const range=US[u.k][6],melee=!ranged(u.k);
+  // Multiple melee fighters approach different perimeter positions; archers preserve standoff range.
+  const targetDistance=()=>a.structure?Math.hypot(Math.max(0,Math.abs(u.x-a.x)-a.w*.5),Math.max(0,Math.abs(u.y-a.y)-a.h*.32)):d(u,a);
+  if(targetDistance()>range){
+    const heading=Math.atan2(u.y-a.y,u.x-a.x)+(melee?((u.id%5)-2)*.12:0);
+    let aim=null;
+    for(const offset of [0,.35,-.35,.7,-.7,1.2,-1.2,1.8,-1.8,2.5,-2.5]){
+      const angle=heading+offset,dx=Math.cos(angle),dy=Math.sin(angle);
+      let radius=Math.max(4,range-(melee?5:15));
+      if(a.structure){
+        const f=footprint(a);
+        radius=Math.min((f.hx+8)/Math.max(.0001,Math.abs(dx)),(f.hy+8)/Math.max(.0001,Math.abs(dy)))+range*.42;
+      }
+      const p=clampPoint({x:a.x+dx*radius,y:a.y+dy*radius});
+      if(!obstacleAt(p)){aim=p;break}
+    }
+    if(aim)move(u,aim,dt);
   }
-  if(d(u,a)<=range&&a.hp>0&&u.cd<=0){
+  if(targetDistance()<=range&&a.hp>0&&u.cd<=0){
     const armorBonus=!u.side&&u.k!=='villager'&&completed.has('arms')?1.2:1;
     const siegeBonus=u.k==='ballista'&&a.structure?2.5:1;
     const rallyBonus=!u.side&&u.boostUntil>clock?1.25:1;
@@ -274,15 +430,15 @@ function separateUnits(dt){
       if(n<.001){dx=Math.cos(a.id*2.39996);dy=Math.sin(a.id*2.39996);n=1}
       const push=Math.min((minimum-n)/2,dt*30);
       // Stationary workers can keep gathering without being pushed away from their node.
-      a.x=Math.max(12,Math.min(888,a.x-dx/n*push));
-      a.y=Math.max(20,Math.min(570,a.y-dy/n*push));
-      b.x=Math.max(12,Math.min(888,b.x+dx/n*push));
-      b.y=Math.max(20,Math.min(570,b.y+dy/n*push));
+      const ap=clampPoint({x:a.x-dx/n*push,y:a.y-dy/n*push}),bp=clampPoint({x:b.x+dx/n*push,y:b.y+dy/n*push});
+      if(!obstacleAt(ap)||obstacleAt(a)){a.x=ap.x;a.y=ap.y}
+      if(!obstacleAt(bp)||obstacleAt(b)){b.x=bp.x;b.y=bp.y}
     }
   }
 }
 function step(dt){
   clock+=dt;
+  refreshNavigation();
   if(clock>=nextVision)refreshVision();
   effects=effects.filter(e=>(e.time-=dt)>0);
   if(research){research.remaining-=dt;if(research.remaining<=1e-8)finishResearch()}
@@ -305,15 +461,10 @@ function step(dt){
       Q.shift();
     }
   }
-  if(clock>=spawn){
-    spawn+=BALANCE.spawnInterval;
-    let b=B.find(b=>b.side&&b.k==='barracks'&&b.hp);
-    if(b&&U.filter(u=>u.side&&u.hp>0).length<BALANCE.maxEnemy)
-      U.push(unit(Math.floor(clock/BALANCE.spawnInterval)%2?'hoplite':'archer',b.x-40,b.y+65,1))
-  }
+  enemyRecruitment(dt);
   if(clock>=raid){
     raid+=BALANCE.raidInterval;
-    let wave=U.filter(u=>u.side&&u.hp&&!u.aggressive).slice(0,BALANCE.raidSize);
+    let wave=U.filter(u=>u.side&&u.hp&&combatant(u)&&!u.aggressive).slice(0,BALANCE.raidSize);
     wave.forEach(u=>{u.aggressive=true;u.target=null;u.t=null});
     if(wave.length)msg('Enemy raid approaching!');
   }
@@ -329,10 +480,24 @@ function step(dt){
     }
     if(!u.side&&u.target)u.lastTargetPosition={x:u.target.x,y:u.target.y};
     if(u.k==='villager'){
+      if(u.side){
+        // Enemy workers are economic units, not extra soldiers.
+        const threat=nearest(u,enemyUnits(u).filter(combatant),75);
+        if(threat){
+          if(!u.fleeing){
+            const h=town(1);u.fleeing=true;u.nav=null;
+            const away=clampPoint({x:u.x+(u.x-threat.x)*2,y:u.y+(u.y-threat.y)*2});
+            u.t=obstacleAt(away)&&h?{x:h.x+55,y:h.y+75}:away;
+          }
+          if(u.t&&move(u,u.t,dt))u.t=null;
+          continue;
+        }
+        if(u.fleeing){u.fleeing=false;u.nav=null;u.t=u.ret?depositPoint(u):u.job?gatherPoint(u):null}
+      }
       // Explicit attack orders work for all selected villagers.
       if(u.target&&u.target.hp){engage(u,u.target,dt);continue}
       // Workers defend themselves and nearby allies, then resume their prior jobs.
-      const threat=u.t&&!u.job?null:nearest(u,enemyUnits(u),65);
+      const threat=u.side||u.t&&!u.job?null:nearest(u,enemyUnits(u).filter(combatant),65);
       if(threat){
         u.defenseTarget=threat;
         engage(u,threat,dt);
@@ -340,14 +505,16 @@ function step(dt){
       }
       if(u.defenseTarget){
         u.defenseTarget=null;
-        if(u.job&&!u.t)u.t={x:u.job.x+u.ox,y:u.job.y+25+(u.oy||0)};
+        if(u.job&&!u.t){u.t=gatherPoint(u);u.nav=null}
       }
     }else{
       // Attack-move units fight nearby enemy troops before attacking structures.
-      const threat=nearest(u,enemyUnits(u),ranged(u.k)?US[u.k][6]+30:95);
+      const threats=enemyUnits(u).filter(v=>!u.guardPoint||d(v,u.guardPoint)<145);
+      if(u.guardPoint&&u.target&&d(u.target,u.guardPoint)>=145){u.target=null;u.t={...u.guardPoint};u.nav=null}
+      const threat=nearest(u,threats.filter(combatant),ranged(u.k)?US[u.k][6]+30:95)||(u.side?nearest(u,threats,70):null);
       if(u.aggressive&&threat)u.target=threat;
       if(!u.target){
-        u.target=threat||nearest(u,B.filter(a=>a.side!==u.side&&a.hp&&(u.side||canSee(a))),ranged(u.k)?US[u.k][6]+25:90);
+        u.target=threat||(!u.guardPoint?nearest(u,B.filter(a=>a.side!==u.side&&a.hp&&(u.side||canSee(a))),ranged(u.k)?US[u.k][6]+25:90):null);
         if(!u.target&&u.aggressive&&!u.t){
           if(u.side)u.target=town(0);
           else{
@@ -361,19 +528,20 @@ function step(dt){
         }
       }
       if(u.target&&u.target.hp){if(!u.side)u.lastTargetPosition={x:u.target.x,y:u.target.y};engage(u,u.target,dt);continue}
+      if(u.guardPoint&&!u.t&&d(u,u.guardPoint)>15){u.t={...u.guardPoint};u.nav=null}
     }
     if(u.t){
       if(move(u,u.t,dt)){
         u.t=null;
         if(u.ret&&u.job){
-          R[['food','wood','gold'].indexOf(u.job.k)]+=u.carry;u.carry=0;u.ret=false;
-          u.t={x:u.job.x+u.ox,y:u.job.y+25+(u.oy||0)};
+          (u.side?enemyResources:R)[['food','wood','gold'].indexOf(u.job.k)]+=u.carry;u.carry=0;u.ret=false;
+          u.t=gatherPoint(u);u.nav=null;
         }
       }
-    }else if(u.job&&!u.side){
-      u.carry=Math.min(10,u.carry+dt*4*(completed.has('tools')?1.25:1));
-      if(u.carry>=10&&town(0)){
-        u.ret=true;u.t={x:town(0).x+u.ox,y:town(0).y+60+(u.oy||0)};
+    }else if(u.job){
+      u.carry=Math.min(10,u.carry+dt*(u.side?3:4*(completed.has('tools')?1.25:1)));
+      if(u.carry>=10&&town(u.side)){
+        u.ret=true;u.t=depositPoint(u);u.nav=null;
       }
     }
   }
@@ -383,12 +551,15 @@ function step(dt){
   update();
 }
 function rect(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}function ell(x,y,a,b,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,a,b,0,0,Math.PI*2);g.fill()}function line(x,y,X,Y,col,w=2){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()}function text(t,x,y,s=14){g.font=`bold ${s}px Georgia`;g.textAlign='center';g.fillStyle='#fff0d1';g.fillText(t,x,y)}function bar(o,y,w){rect(o.x-w/2,y,w,5,'#453b31');rect(o.x-w/2,y,w*o.hp/o.max,5,o.side?'#d75e4e':'#76b66c')}function draw(){rect(0,0,900,590,'#819b58');for(let i=0;i<230;i++)ell((i*137+23)%900,(i*83+17)%590,4,1.5,i%2?'#91a968':'#728a4c');line(0,285,900,285,'#b9ae7b',30);for(let n of N){for(let i=0;i<7;i++){let x=n.x+Math.cos(i*2.4)*n.r*.65,y=n.y+Math.sin(i*2.4)*n.r*.55;if(n.k==='wood'){rect(x-3,y,6,18,'#755239');ell(x,y-10,19,24,'#315d36');ell(x-5,y-18,12,14,'#58823e')}else if(n.k==='gold'){ell(x,y,16,12,'#a88d4b');ell(x-4,y-5,9,7,'#d8b958')}else{ell(x,y,17,13,'#416b38');for(let j=0;j<5;j++)ell(x+Math.cos(j*2.3)*10,y+Math.sin(j*2.3)*7,3,3,'#b3434d')}}text(n.k,n.x,n.y+n.r+15)}for(let b of knownBuildings()){let{x,y,w,h}=b,col=b.side?'#aa493d':'#426b9c';ell(x,y+h*.4,w*.6,h*.2,'#59633e');rect(x-w/2,y-h*.4,w,h*.9,b.p<1?'#a99a70':'#d7c49c');if(b.p===1){g.fillStyle=col;g.beginPath();g.moveTo(x-w*.6,y-h*.4);g.lineTo(x,y-h*.9);g.lineTo(x+w*.6,y-h*.4);g.fill();for(let i=0;i<3;i++)rect(x-w*.4+i*w*.35,y-h*.3,w*.1,h*.75,'#f0dfbb')}else rect(x-w/2,y+h*.5,w*b.p,5,'#edce76');bar(b,y-h-8,w);text(b.k==='town'?'Town Center':b.k,x,y+h*.5+17)}for(let u of U.filter(u=>!u.side||canSee(u)).sort((a,b)=>a.y-b.y)){let{x,y,k}=u,col=u.side?'#b84c40':'#416da1';if(S.includes(u)){g.strokeStyle='#ffe58a';g.lineWidth=3;g.beginPath();g.ellipse(x,y+8,15,9,0,0,Math.PI*2);g.stroke()}if(k==='parker'){
-  // Original stylized dog sprite, with a blue scout bandana.
-  ell(x,y+8,18,6,'#4b5b36');ell(x-3,y-2,15,9,'#b78d56');ell(x+11,y-8,8,8,'#d5af77');
-  ell(x+15,y-5,7,4,'#ead2a6');ell(x+19,y-6,2.5,2.5,'#342d25');ell(x+12,y-10,1.5,1.5,'#332c23');
-  g.fillStyle='#7e5b39';g.beginPath();g.moveTo(x+5,y-12);g.lineTo(x+8,y-23);g.lineTo(x+13,y-13);g.fill();
-  line(x-13,y+3,x-15,y+11,'#76563b',4);line(x+5,y+3,x+7,y+11,'#76563b',4);
-  line(x-15,y-3,x-24,y-11,'#b78d56',5);rect(x+3,y-5,9,5,'#487ba4');
+  // Cream-white Korean Jindo silhouette: upright ears, curled tail, and white coat.
+  const fur='#fffaf0',shade='#eae3d2';
+  ell(x,y+8,19,6,'#4b5b36');ell(x-3,y-2,15,9,fur);ell(x+11,y-8,8,8,fur);
+  ell(x+15,y-5,7,4,'#f9f5ea');ell(x+19,y-6,2.5,2.5,'#342d25');ell(x+12,y-10,1.5,1.5,'#332c23');
+  g.fillStyle=fur;g.beginPath();g.moveTo(x+4,y-12);g.lineTo(x+7,y-24);g.lineTo(x+13,y-13);g.fill();
+  g.fillStyle=shade;g.beginPath();g.moveTo(x+7,y-14);g.lineTo(x+8,y-21);g.lineTo(x+10,y-14);g.fill();
+  line(x-13,y+3,x-15,y+11,shade,4);line(x+5,y+3,x+7,y+11,fur,4);
+  g.strokeStyle=fur;g.lineWidth=5;g.lineCap='round';g.beginPath();g.arc(x-19,y-12,8,Math.PI*.2,Math.PI*1.85);g.stroke();g.lineCap='butt';
+  rect(x+3,y-5,9,5,'#487ba4');
   text('Parker',x,y-27,12);continue;
 }
 ell(x,y+10,11,5,'#53633e');line(x-4,y,x-5,y+11,'#493d2e',4);line(x+4,y,x+5,y+11,'#493d2e',4);ell(x,y-4,k==='minotaur'?13:8,k==='minotaur'?16:12,col);ell(x,y-17,6,7,'#caa174');if(k==='hoplite'){ell(x-9,y,8,10,'#c5a257');line(x+9,y+9,x+9,y-30,'#5f4a30')}if(k==='minotaur'){line(x-5,y-20,x-13,y-32,'#f0dfb5',4);line(x+5,y-20,x+13,y-32,'#f0dfb5',4)}if(k==='archer'){g.strokeStyle='#68492c';g.beginPath();g.arc(x+5,y-5,13,-1.4,1.4);g.stroke()}
@@ -448,7 +619,7 @@ button('everyone','All units',()=>{mode=null;S=U.filter(u=>!u.side&&u.hp);msg(S.
 button('idle','Idle villager',()=>{mode=null;let u=U.find(u=>!u.side&&u.k==='villager'&&!u.job&&!u.t);if(u)S=[u]});
 button('army','Select army',army);
 button('attack','Army attack',()=>{if(paused||over)return;army();order(S,{x:735,y:300});S.forEach(u=>{u.aggressive=true});msg(S.length+' soldiers advancing east and engaging visible enemies.')});
-button('defend','Defend base',()=>{if(paused||over)return;army();order(S,{x:340,y:285});msg('Army defending your base. Villagers defend nearby threats.')});
+button('defend','Defend base',()=>{if(paused||over)return;army();order(S,{x:340,y:285});for(const u of S)u.guardPoint={...u.t};msg('Army guarding your base. Defenders return to formation after combat.')});
 button('cancel','Clear selection',()=>{S=[];mode=null;powerAim=null});
 for(let k of ['house','barracks','temple','tower'])button(k,k+'<small>'+costText(bc(k))+'</small>',()=>{if(paused||over||!afford(bc(k)))return;mode=k;msg('Tap clear ground to build '+k)});
 for(let k of trainable)button(k,UNIT_NAMES[k],()=>{
@@ -500,4 +671,4 @@ function update(){
   buttons.cancelPower.disabled=!powerAim;
   buttons.pause.textContent=paused?'Resume':'Pause';
 }
-c.onpointerdown=e=>{if(!patron||paused||over)return;let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));mode=null;update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>{u.job=n;u.ox=(i%4-1.5)*24;u.oy=Math.floor(i/4)*22;u.t={x:n.x+u.ox,y:n.y+25+u.oy}});msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden&&patron){paused=true;update()}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
+c.onpointerdown=e=>{if(!patron||paused||over)return;let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));refreshNavigation(true);mode=null;update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>assignWorker(u,n,i));msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden&&patron){paused=true;update()}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
