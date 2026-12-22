@@ -3,7 +3,7 @@ html{background:#202920}
 body{margin:0;background:#242e25;color:#f6e9d1;font:14px Georgia,serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding:9px 10px 7px;background:linear-gradient(115deg,#394537,#2a3429);border-bottom:1px solid #a79565}
 header strong{letter-spacing:.12em;color:#f0d394;font-size:15px}
-header>span{font:11px system-ui,sans-serif;color:#bfbfa7;margin-left:4px}
+header .version{font:11px system-ui,sans-serif;color:#bfbfa7;margin-left:4px}
 #hud{margin-top:7px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 .hud-chip,.age-chip{display:inline-flex;gap:5px;align-items:center;white-space:nowrap;padding:4px 6px;border:1px solid #56634a;background:#273227;border-radius:4px;line-height:1.1;font:12px system-ui,sans-serif}
 .hud-label{color:#c2c4a9}.hud-chip b{color:#f5e6c7;font-variant-numeric:tabular-nums}
@@ -53,3 +53,8 @@ html,body,button,aside{touch-action:manipulation}
  #controls .tab{grid-column:span 2;position:sticky;top:0;z-index:1}
  #controls .progression,#controls .divine,#controls .god-choice{grid-column:span 6}
 }
+
+.header-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.header-top>div{min-width:0}
+#music-toggle{flex:none;min-height:40px;padding:5px 9px;border-color:#9b885c;background:#4a4e37;color:#f9e9bd;font:600 12px system-ui,sans-serif;white-space:nowrap}
+#music-toggle[aria-pressed="true"]{background:#665b38;border-color:#d6b771}

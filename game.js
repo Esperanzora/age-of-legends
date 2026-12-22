@@ -32,14 +32,62 @@ const POWERS={
   harvest:{name:'Sacred Harvest',cost:10,cooldown:55,age:1,description:'Gain 70 food, 50 wood and 30 gold',color:'#d2eca3'}
 };
 let patron=null,powerAim=null,powerCooldowns={},effects=[];
-// Original synthesized music and sound effects. Audio starts only after a user gesture.
-let audioCtx=null,musicEnabled=true,sfxEnabled=true,nextMusicClock=0,musicIndex=0,lastHitSound=-Infinity;
+// Recorded original instrumental loop for reliable mobile media playback.
+const musicTrack=document.querySelector('#music-track'),musicButton=document.querySelector('#music-toggle');
+let musicEnabled=true,musicState='ready',musicAttempt=0;
+let audioCtx=null,sfxEnabled=true,lastHitSound=-Infinity;
+function updateMusicButton(){
+  if(!musicButton)return;
+  const labels={ready:'♫ Play music',loading:'♫ Loading…',playing:'♫ Music on',off:'♫ Music off',blocked:'♫ Retry music',error:'♫ Retry music',paused:'♫ Play music'};
+  const label=labels[musicState]||labels.ready;
+  if(musicButton.textContent!==label)musicButton.textContent=label;
+  musicButton.setAttribute?.('aria-pressed',String(musicState==='playing'));
+  musicButton.title=musicState==='error'?'Music could not load. Tap to retry.':musicState==='blocked'?'Playback was blocked. Tap to play.':musicState==='playing'?'Pause background music':'Play background music';
+}
+function playMusic(){
+  if(!musicEnabled||!musicTrack||document.hidden)return;
+  if(!musicTrack.paused&&['playing','loading'].includes(musicState))return;
+  const attempt=++musicAttempt;
+  musicState='loading';updateMusicButton();
+  musicTrack.muted=false;
+  musicTrack.volume=.85;
+  const failed=err=>{
+    if(attempt!==musicAttempt)return;
+    musicState=err?.name==='NotAllowedError'?'blocked':'error';updateMusicButton();
+  };
+  try{
+    if(musicTrack.error)musicTrack.load();
+    const playback=musicTrack.play();
+    Promise.resolve(playback).then(()=>{
+      if(attempt===musicAttempt&&!musicTrack.paused){musicState='playing';updateMusicButton()}
+    },failed);
+  }catch(err){failed(err)}
+}
+function pauseMusic(rewind=false,state='paused'){
+  ++musicAttempt;
+  if(musicTrack){musicTrack.pause();if(rewind)try{musicTrack.currentTime=0}catch{}}
+  musicState=musicEnabled?state:'off';updateMusicButton();
+}
+if(musicTrack&&musicButton){
+  musicTrack.addEventListener('playing',()=>{if(musicEnabled&&!musicTrack.paused){musicState='playing';updateMusicButton()}});
+  musicTrack.addEventListener('waiting',()=>{if(!musicTrack.paused){musicState='loading';updateMusicButton()}});
+  musicTrack.addEventListener('pause',()=>{if(musicState==='playing'||musicState==='loading'){musicState=musicEnabled?'paused':'off';updateMusicButton()}});
+  musicTrack.addEventListener('error',()=>{if(musicEnabled){musicState='error';updateMusicButton()}});
+  musicButton.onclick=()=>{
+    if(musicState==='playing'||musicState==='loading'){
+      musicEnabled=false;pauseMusic(false,'off');
+    }else{
+      musicEnabled=true;playMusic();unlockAudio();
+    }
+  };
+  updateMusicButton();
+}
 function unlockAudio(){
   try{
     const AC=typeof AudioContext!=='undefined'?AudioContext:typeof webkitAudioContext!=='undefined'?webkitAudioContext:null;
     if(!AC)return;
     if(!audioCtx)audioCtx=new AC();
-    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+    if(audioCtx.state!=='running'&&audioCtx.state!=='closed')audioCtx.resume().catch(()=>{});
   }catch{}
 }
 function tone(freq,dur,vol,type='sine',delay=0){
@@ -50,14 +98,6 @@ function tone(freq,dur,vol,type='sine',delay=0){
     v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(vol,t+Math.min(.018,dur/3));v.gain.exponentialRampToValueAtTime(.0001,t+dur);
     o.connect(v);v.connect(audioCtx.destination);o.onended=()=>{o.disconnect();v.disconnect()};o.start(t);o.stop(t+dur+.02);
   }catch{}
-}
-const motif=[293.66,349.23,440,392,349.23,293.66,261.63,293.66,349.23,392,466.16,440,349.23,261.63,293.66,0];
-function audioStep(){
-  if(!musicEnabled||!audioCtx||audioCtx.state!=='running'||clock<nextMusicClock)return;
-  nextMusicClock=clock+.52;
-  let i=musicIndex++%motif.length;
-  if(motif[i])tone(motif[i],.46,.024,'triangle');
-  if(i%4===0)tone(i<8?146.83:130.81,.75,.017,'sine');
 }
 function soundEffect(k){
   if(!sfxEnabled||!audioCtx||audioCtx.state!=='running')return;
@@ -322,12 +362,12 @@ function enemyRecruitment(dt){
   const cost=US[k].slice(0,4);cost.forEach((v,i)=>{enemyResources[i]-=v;enemySpent+=v});
   enemyQueue={k,cost,remaining:US[k][8]};
 }
-let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0&&u.k!=='parker').length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){uid=0;enemyResources=[180,130,130,0];enemyQueue=null;enemySpent=0;navSignature='';seen.fill(0);visible.fill(0);rememberedBuildings=new Map();exploredPercent=0;nextVision=0;treasures=TREASURES.map(t=>({...t,collected:false}));patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('parker',325,390,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1),unit('villager',720,445,1),unit('villager',820,460,1),unit('villager',835,285,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;refreshNavigation(true);U.filter(u=>u.side&&u.k==='villager').forEach((u,i)=>assignWorker(u,[N[6],N[4],N[5]][i],i));refreshVision();msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){if(d(u,t)<=stop+0.5&&!obstacleAt(u))return true;return travel(u,t,dt)}function unitSpeed(u){
+let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0&&u.k!=='parker').length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){pauseMusic(true,'ready');uid=0;enemyResources=[180,130,130,0];enemyQueue=null;enemySpent=0;navSignature='';seen.fill(0);visible.fill(0);rememberedBuildings=new Map();exploredPercent=0;nextVision=0;treasures=TREASURES.map(t=>({...t,collected:false}));patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('parker',325,390,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1),unit('villager',720,445,1),unit('villager',820,460,1),unit('villager',835,285,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;refreshNavigation(true);U.filter(u=>u.side&&u.k==='villager').forEach((u,i)=>assignWorker(u,[N[6],N[4],N[5]][i],i));refreshVision();msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){if(d(u,t)<=stop+0.5&&!obstacleAt(u))return true;return travel(u,t,dt)}function unitSpeed(u){
   return US[u.k][7]*(!u.side&&patron==='poseidon'&&u.k==='cavalry'?1.15:1)*(!u.side&&u.boostUntil>clock?1.35:1);
 }
 function choosePatron(key){
   if(patron||!GODS[key])return;
-  patron=key;paused=false;nextMusicClock=0;musicIndex=0;lastHitSound=-Infinity;unlockAudio();soundEffect('select');
+  patron=key;paused=false;lastHitSound=-Infinity;playMusic();unlockAudio();soundEffect('select');
   if(key==='hades')for(let b of B)if(!b.side&&b.hp>0){b.max*=1.1;b.hp*=1.1}
   setPanel('base');
   msg(GODS[key].name+' blesses your settlement. First raid in 3 minutes.');
@@ -470,7 +510,7 @@ function separateUnits(dt){
   }
 }
 function step(dt){
-  clock+=dt;audioStep();
+  clock+=dt;
   for(const u of U){u.prevX=u.x;u.prevY=u.y}
   refreshNavigation();
   if(clock>=nextVision)refreshVision();
@@ -582,7 +622,7 @@ function step(dt){
   separateUnits(dt);
   for(const u of U){const dx=u.x-(u.prevX??u.x),dy=u.y-(u.prevY??u.y),distance=Math.hypot(dx,dy);u.walking=distance>.02;u.walkPhase=((u.walkPhase||0)+distance*.34)%(Math.PI*2);if(Math.abs(dx)>.08)u.facing=dx<0?-1:1;}
   U=U.filter(u=>u.hp);S=S.filter(u=>u.hp);shots=shots.filter(s=>(s[4]-=dt)>0);
-  if(!town(0)||!town(1)){if(!over)soundEffect(town(0)?'victory':'defeat');over=true;msg(town(0)?'Victory!':'Defeat!')}
+  if(!town(0)||!town(1)){if(!over){pauseMusic();soundEffect(town(0)?'victory':'defeat')}over=true;msg(town(0)?'Victory!':'Defeat!')}
   update();
 }
 const PALETTE={ink:'#392f25',dust:'#cbb180',ivory:'#f4e5c6',stone:'#dfcfaa',stoneShade:'#afa281',bronze:'#c39a59',gold:'#eacd7d',blue:'#39688e',blueLight:'#7bb6da',red:'#9e4942',redLight:'#ec8b78'};
@@ -855,7 +895,7 @@ function draw(){
 
 const buttons={};
 function button(k,label,fn,panel='base'){
-  let b=document.createElement('button');b.innerHTML=label;b.onclick=fn;b.className=panel;controls.append(b);buttons[k]=b;
+  let b=document.createElement('button');b.innerHTML=label;b.onclick=()=>{if(sfxEnabled)unlockAudio();fn()};b.className=panel;controls.append(b);buttons[k]=b;
 }
 function panelHeading(title){const el=document.createElement('div');el.className='base panel-heading';el.textContent=title;controls.append(el)}
 function labelButton(key,label){const b=buttons[key];if(b&&b.innerHTML!==label)b.innerHTML=label}
@@ -901,8 +941,7 @@ const divineInfo=document.createElement('div');divineInfo.className='divine patr
 button('patronPower','Patron power',()=>{if(patron)beginPower(GODS[patron].power)},'divine');
 button('harvest','Sacred Harvest',()=>beginPower('harvest'),'divine');
 button('cancelPower','Cancel targeting',()=>{powerAim=null;msg('Divine power targeting cancelled.');update()},'divine');
-button('pause','Pause',()=>{if(over||!patron)return;paused=!paused;update()},'global');
-button('music','Music: on',()=>{musicEnabled=!musicEnabled;if(musicEnabled)unlockAudio();update()},'global');
+button('pause','Pause',()=>{if(over||!patron)return;paused=!paused;if(paused)pauseMusic();else{playMusic();unlockAudio()}update()},'global');
 button('sfx','SFX: on',()=>{sfxEnabled=!sfxEnabled;if(sfxEnabled){unlockAudio();soundEffect('select')}update()},'global');
 button('reset','Restart',()=>{if(confirm('Restart this match?'))reset()},'global');
 let lastHudMarkup='';
@@ -944,6 +983,6 @@ function update(){
   for(const key of ['selectScout','autoScout','recallScout'])buttons[key].disabled=!patron||paused||over||!scout;
   labelButton('autoScout',scout&&scout.autoScout?'Stop scouting':'Auto scout');
   buttons.cancelPower.disabled=!powerAim;
-  buttons.pause.textContent=paused?'Resume':'Pause';labelButton('music','Music: '+(musicEnabled?'on':'off'));labelButton('sfx','SFX: '+(sfxEnabled?'on':'off'));
+  buttons.pause.textContent=paused?'Resume':'Pause';labelButton('sfx','SFX: '+(sfxEnabled?'on':'off'));
 }
-c.onpointerdown=e=>{if(!patron||paused||over)return;let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));refreshNavigation(true);mode=null;soundEffect('order');update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];soundEffect('select');msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);soundEffect('order');msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);soundEffect('order');if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>assignWorker(u,n,i));msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden&&patron){paused=true;update()}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
+c.onpointerdown=e=>{if(!patron||paused||over)return;if(sfxEnabled)unlockAudio();let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));refreshNavigation(true);mode=null;soundEffect('order');update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];soundEffect('select');msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);soundEffect('order');msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);soundEffect('order');if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>assignWorker(u,n,i));msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseMusic();if(patron){paused=true;update()}}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
