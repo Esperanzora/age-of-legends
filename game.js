@@ -1,4 +1,12 @@
-'use strict';const c=document.querySelector('#map'),g=c.getContext('2d'),hud=document.querySelector('#hud'),status=document.querySelector('#status'),controls=document.querySelector('#controls');const N=[{x:85,y:90,k:'wood',r:48},{x:300,y:85,k:'gold',r:38},{x:95,y:480,k:'food',r:40},{x:390,y:490,k:'wood',r:48},{x:810,y:490,k:'gold',r:39},{x:865,y:225,k:'wood',r:37},{x:685,y:525,k:'food',r:36}];const BALANCE={firstRaid:180,raidInterval:90,firstSpawn:60,spawnInterval:40,maxEnemy:8,raidSize:3,enemyDamage:.8,enemyTowerDamage:9};
+'use strict';const c=document.querySelector('#map'),g=c.getContext('2d'),hud=document.querySelector('#hud'),status=document.querySelector('#status'),controls=document.querySelector('#controls');const N=[{x:85,y:90,k:'wood',r:48},{x:300,y:85,k:'gold',r:38},{x:95,y:480,k:'food',r:40},{x:390,y:490,k:'wood',r:48},{x:810,y:490,k:'gold',r:39},{x:865,y:225,k:'wood',r:37},{x:685,y:525,k:'food',r:36}];
+const DIFFICULTIES={
+  standard:{name:'Standard',firstRaid:180,raidInterval:90,firstSpawn:60,spawnInterval:40,maxEnemy:8,raidSize:3,enemyDamage:.8,enemyTowerDamage:9,townHealth:750,treasury:[180,130,130,0],gatherRate:3,trainRate:1,warships:1},
+  veteran:{name:'Veteran',firstRaid:140,raidInterval:65,firstSpawn:38,spawnInterval:25,maxEnemy:11,raidSize:4,enemyDamage:1,enemyTowerDamage:12,townHealth:875,treasury:[225,160,190,0],gatherRate:3.6,trainRate:1.15,warships:2},
+  legend:{name:'Legend',firstRaid:115,raidInterval:48,firstSpawn:25,spawnInterval:19,maxEnemy:14,raidSize:6,enemyDamage:1.15,enemyTowerDamage:15,townHealth:1050,treasury:[290,235,285,0],gatherRate:4.25,trainRate:1.3,warships:2},
+};
+let difficulty='standard';
+let BALANCE=DIFFICULTIES.standard;
+const timeLabel=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 const BS={dock:[100,0,350,48,44,8],house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={dragon:[0,150,75,10,240,22,145,105,12],warship:[0,100,60,0,170,15,130,72,10],villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],chimera:[150,0,0,25,320,44,33,95,10],parker:[0,0,0,0,65,0,0,130,0]};
 const AGES=[
   {name:'Archaic Age',cost:[0,0,0,0],time:0,unlock:'Basic economy, infantry and myth units'},
@@ -49,6 +57,8 @@ function familyCast(k){if(!canFamily(k))return;const a=FAMILY[k],h=town(0);R[3]-
 function hunterGuard(b){if(hunterUsed||b.side||b.k!=='town'||b.hp>b.max*.25)return;hunterUsed=true;b.hp=Math.min(b.max,b.hp+250);familyUntil.hunter=clock+12;effects.push({x:b.x,y:b.y,radius:100,color:'#fff0c7',time:3,total:3});soundEffect('cast');msg('Hunter, the Eternal Guardian, watches over your home.');}
 
 const campaignGoal=document.querySelector('#campaign-goal');
+const shrineNote=document.querySelector('#shrine-note');
+const VICTORY_NOTE='Of all the kingdoms you could build, I’m happiest in the little one we built together.\n— Elle';
 const campaignMilestones=[
   {key:'temple',goal:'Build a Temple to earn favor',done:'Temple raised'},
   {key:'dragon',goal:'Reach the Heroic Age and train a Dragon Boat at your Dock',done:'Dragon Boat launched'},
@@ -65,9 +75,10 @@ function tendMemorial(u){
   const shrine=shrinePosition();
   if(!shrine||d(u,shrine)>28)return;
   campaignProgress.add('shrine');
+  if(shrineNote){shrineNote.hidden=false;shrineNote.open=true}
   effects.push({...shrine,radius:26,color:'#ffe2a4',time:2,total:2});
   soundEffect('treasure');
-  msg('Parker found Hunter’s shrine. You always have a place here.');
+  msg('Parker found Hunter’s shrine.');
 }
 function updateCampaign(){
   const active=gameMode==='campaign'&&!!patron;
@@ -445,7 +456,7 @@ function enemyRecruitment(dt){
     const b=B.find(b=>b.side&&b.hp&&b.k==='barracks'&&b.p===1);
     if(!b){enemyQueue.cost.forEach((v,i)=>enemyResources[i]+=v);enemyQueue=null}
     else{
-      enemyQueue.remaining-=dt;
+      enemyQueue.remaining-=dt*BALANCE.trainRate;
       if(enemyQueue.remaining<=0){
         U.push(unit(enemyQueue.k,b.x-40,b.y+65,1));enemyQueue=null;
       }
@@ -470,12 +481,18 @@ let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a
 }
 function choosePatron(key){
   if(patron||!GODS[key])return;
+  BALANCE=DIFFICULTIES[difficulty];
+  raid=BALANCE.firstRaid;
+  spawn=BALANCE.firstSpawn;
+  enemyResources=[...BALANCE.treasury];
+  const stronghold=town(1);
+  if(stronghold)stronghold.max=stronghold.hp=BALANCE.townHealth;
   patron=key;paused=false;lastBattleCue.clear();playMusic();unlockAudio();soundEffect('select');
   if(key==='hades')for(let b of B)if(!b.side&&b.hp>0){b.max*=1.1;b.hp*=1.1}
   setPanel('base');
   msg(gameMode==='campaign'
     ?'The kingdom begins on the west bank. Near home, a small shrine waits for Parker.'
-    :GODS[key].name+' blesses your settlement. First raid in 3 minutes.');
+    :GODS[key].name+' blesses your settlement. First raid in '+timeLabel(raid)+'.');
   update();
 }
 function isPowerAvailable(key){return !!patron&&(key==='harvest'||GODS[patron].power===key)}
@@ -666,7 +683,11 @@ function step(dt){
   enemyRecruitment(dt);
   if(clock>=raid){
     raid+=BALANCE.raidInterval;
-    if(B.some(b=>b.side&&b.k==='dock'&&b.hp)&&!U.some(u=>u.side&&naval(u.k)&&u.hp)&&enemyResources[1]>=100&&enemyResources[2]>=60){enemyResources[1]-=100;enemyResources[2]-=60;U.push(unit('warship',550,150,1));}
+    const enemyShips=U.filter(u=>u.side&&naval(u.k)&&u.hp).length;
+    if(B.some(b=>b.side&&b.k==='dock'&&b.hp)&&enemyShips<BALANCE.warships&&enemyResources[1]>=100&&enemyResources[2]>=60){
+      enemyResources[1]-=100;enemyResources[2]-=60;
+      U.push(unit('warship',550,150+enemyShips*28,1));
+    }
     let wave=U.filter(u=>u.side&&u.hp&&combatant(u)&&!u.aggressive).slice(0,BALANCE.raidSize);
     wave.forEach(u=>{u.aggressive=true;u.target=null;u.t=null});
     if(wave.length){soundEffect('raid');msg('Enemy raid approaching!')}
@@ -749,7 +770,7 @@ function step(dt){
       }
     }else if(u.job){
       if(!u.side&&canSee(u))soundEffect(u.job.k);
-      u.carry=Math.min(10,u.carry+dt*(u.side?3:4*(completed.has('tools')?1.25:1)*(familyUntil.grove>clock?1.2:1)));
+      u.carry=Math.min(10,u.carry+dt*(u.side?BALANCE.gatherRate:4*(completed.has('tools')?1.25:1)*(familyUntil.grove>clock?1.2:1)));
       if(u.carry>=10&&town(u.side)){
         u.ret=true;u.t=depositPoint(u);u.nav=null;
       }
@@ -766,7 +787,7 @@ function step(dt){
       if(won&&gameMode==='campaign')campaignProgress.add('victory');
       over=true;
       msg(won&&gameMode==='campaign'
-        ?'For all the adventures still ahead, and for the home we always come back to.'
+        ?VICTORY_NOTE
         :won?'Victory!':'Defeat!');
     }
   }
@@ -1124,7 +1145,10 @@ function setPanel(panel){
   if(panel!==activePanel){mode=null;powerAim=null}
   if(!patron&&panel!=='choose')return;
   activePanel=panel;controls.className='panel-'+panel;
-  if(panel==='choose')campaignProgress.clear();
+  if(panel==='choose'){
+    campaignProgress.clear();
+    if(shrineNote){shrineNote.open=false;shrineNote.hidden=true}
+  }
   buttons.tabBase?.setAttribute?.('aria-pressed',String(panel==='base'));
   buttons.tabProgression?.setAttribute?.('aria-pressed',String(panel==='progression'));
   buttons.tabDivine?.setAttribute?.('aria-pressed',String(panel==='divine'));
@@ -1137,6 +1161,17 @@ function chooseMode(next){
 }
 button('modeSkirmish','Skirmish',()=>chooseMode('skirmish'),'choose mode-choice');
 button('modeCampaign','Kingdom of Home',()=>chooseMode('campaign'),'choose mode-choice');
+const difficultyTitle=document.createElement('div');
+difficultyTitle.className='choose difficulty-title';
+difficultyTitle.textContent='Difficulty';
+controls.append(difficultyTitle);
+for(const [key,level] of Object.entries(DIFFICULTIES)){
+  button('difficulty_'+key,level.name+'<small>First raid '+timeLabel(level.firstRaid)+'</small>',()=>{
+    if(patron)return;
+    difficulty=key;
+    update();
+  },'choose difficulty-choice');
+}
 const choiceIntro=document.createElement('div');choiceIntro.className='choice-intro choose';controls.append(choiceIntro);
 for(const key of Object.keys(GODS)){
   const god=GODS[key],power=POWERS[god.power];
@@ -1190,6 +1225,9 @@ function update(){
   if(!patron){
     buttons.modeSkirmish.setAttribute?.('aria-pressed',String(gameMode==='skirmish'));
     buttons.modeCampaign.setAttribute?.('aria-pressed',String(gameMode==='campaign'));
+    for(const key of Object.keys(DIFFICULTIES)){
+      buttons['difficulty_'+key].setAttribute?.('aria-pressed',String(difficulty===key));
+    }
     choiceIntro.textContent=gameMode==='campaign'
       ?'Build a home, launch your Dragon Boat, and defend the west bank. Choose your patron god.'
       :'Choose your patron god.';
@@ -1197,7 +1235,7 @@ function update(){
   const age=AGES[ageIndex];
   const researchLabel=research?(research.kind==='age'?AGES[research.key].name:TECHNOLOGIES[research.key].name):'';
   const seconds=research?Math.max(0,Math.ceil(research.remaining)):0;
-  const raidSeconds=Math.max(0,Math.ceil(raid-clock));
+  const raidSeconds=patron?Math.max(0,Math.ceil(raid-clock)):DIFFICULTIES[difficulty].firstRaid;
   const chip=(label,value,cls='')=>'<span class="hud-chip '+cls+'"><span class="hud-label">'+label+'</span> <b>'+value+'</b></span>';
   const markup='<span class="age-chip">'+age.name+(patron?' · '+GODS[patron].name:'')+'</span>'+chip('🌾 Food',Math.floor(R[0]))+chip('🪵 Wood',Math.floor(R[1]))+chip('🟡 Gold',Math.floor(R[2]))+chip('⚡ Favor',Math.floor(R[3]))+chip('Pop',count()+'/'+cap())+chip('Map:',exploredPercent+'%')+chip('Raid',Math.floor(raidSeconds/60)+':'+String(raidSeconds%60).padStart(2,'0'),'raid-chip')+(Q.length?chip('Training',UNIT_NAMES[Q[0].k]+' ('+Q.length+')','progress-chip'):'')+(research?chip(researchLabel,seconds+'s','progress-chip'):'');
   if(markup!==lastHudMarkup){hud.innerHTML=markup;lastHudMarkup=markup}

@@ -9,15 +9,21 @@
   <link rel="stylesheet" href="style.css?v=0.10.0">
   <style>
     #controls .mode-choice { grid-column:span 3 }
-    #controls .mode-choice[aria-pressed="true"] { background:#74603d;border-color:#e2c382 }
+    #controls button.difficulty-choice { grid-column:span 2 }
+    #controls .mode-choice[aria-pressed="true"], #controls .difficulty-choice[aria-pressed="true"] { background:#74603d;border-color:#e2c382 }
+    #controls .difficulty-title { grid-column:span 6;font:600 12px system-ui,sans-serif;color:#f3ddad;padding-top:4px }
     #campaign-goal { padding:5px 0 1px;font:600 12px/1.35 system-ui,sans-serif;color:#f3ddad;white-space:pre-line }
+    #shrine-note { margin-top:5px;padding:0 8px;background:#3d4430;border:1px solid #8e805c;border-radius:4px;color:#f3ddad;font:13px/1.35 Georgia,serif }
+    #shrine-note summary { cursor:pointer;padding:6px 0;touch-action:manipulation }
+    #shrine-note p { margin:0 0 7px }
+    #status { white-space:pre-line }
   </style>
   <title>Age of Legends</title>
 </head>
 <body>
   <header>
     <div class="header-top">
-      <div><strong>AGE OF LEGENDS</strong> <span class="version">V1.0 Mobile</span></div>
+      <div><strong>AGE OF LEGENDS</strong> <span class="version">V1.1 Mobile</span></div>
       <div class="audio-controls">
         <button id="music-toggle" type="button" aria-pressed="false">Music off</button>
         <button id="sfx-toggle" type="button" aria-pressed="true" title="Toggle sound effects">SFX on</button>
@@ -25,6 +31,10 @@
     </div>
     <div id="hud"></div>
     <div id="campaign-goal" role="status" hidden></div>
+    <details id="shrine-note" hidden>
+      <summary>Hunter’s shrine</summary>
+      <p>You always have a place here.</p>
+    </details>
   </header>
   <audio id="music-track" src="dusk-theme.mp3" preload="auto" loop playsinline></audio>
   <main>
@@ -34,6 +44,6 @@
     </section>
     <aside id="controls"></aside>
   </main>
-  <script src="game.js?v=1.0"></script>
+  <script src="game.js?v=1.1"></script>
 </body>
 </html>
