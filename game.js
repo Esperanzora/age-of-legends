@@ -48,6 +48,41 @@ function familyCast(k){if(!canFamily(k))return;const a=FAMILY[k],h=town(0);R[3]-
  effects.push({x:h.x,y:h.y,radius:85,color:a.color,time:2,total:2});soundEffect('cast');msg(a.name+' blesses your kingdom.');update();}
 function hunterGuard(b){if(hunterUsed||b.side||b.k!=='town'||b.hp>b.max*.25)return;hunterUsed=true;b.hp=Math.min(b.max,b.hp+250);familyUntil.hunter=clock+12;effects.push({x:b.x,y:b.y,radius:100,color:'#fff0c7',time:3,total:3});soundEffect('cast');msg('Hunter, the Eternal Guardian, watches over your home.');}
 
+const campaignGoal=document.querySelector('#campaign-goal');
+const campaignMilestones=[
+  {key:'temple',goal:'Build a Temple to earn favor',done:'Temple raised'},
+  {key:'dragon',goal:'Reach the Heroic Age and train a Dragon Boat at your Dock',done:'Dragon Boat launched'},
+  {key:'victory',goal:'Take the rival Town Center across the river',done:'Home defended'},
+];
+const campaignProgress=new Set();
+let gameMode='skirmish';
+function shrinePosition(){
+  const home=town(0);
+  return home?{x:home.x-94,y:home.y-56}:null;
+}
+function tendMemorial(u){
+  if(gameMode!=='campaign'||campaignProgress.has('shrine'))return;
+  const shrine=shrinePosition();
+  if(!shrine||d(u,shrine)>28)return;
+  campaignProgress.add('shrine');
+  effects.push({...shrine,radius:26,color:'#ffe2a4',time:2,total:2});
+  soundEffect('treasure');
+  msg('Parker found Hunter’s shrine. You always have a place here.');
+}
+function updateCampaign(){
+  const active=gameMode==='campaign'&&!!patron;
+  if(active&&has('temple'))campaignProgress.add('temple');
+  if(!campaignGoal)return;
+  campaignGoal.hidden=!active;
+  if(!active)return;
+  const next=campaignMilestones.find(m=>!campaignProgress.has(m.key));
+  const earned=campaignMilestones.filter(m=>campaignProgress.has(m.key)).map(m=>m.done);
+  if(campaignProgress.has('shrine'))earned.push('Hunter’s shrine found');
+  const copy=over?(town(0)?'Kingdom of Home complete':'Kingdom of Home ended'):'Kingdom of Home · '+next.goal+'.';
+  const detail=earned.length?'\n'+earned.map(label=>'✓ '+label).join('   '):'';
+  if(campaignGoal.textContent!==copy+detail)campaignGoal.textContent=copy+detail;
+}
+
 // Recorded original instrumental loop for reliable mobile media playback.
 const musicTrack=document.querySelector('#music-track'),musicButton=document.querySelector('#music-toggle');
 const sfxButton=document.querySelector('#sfx-toggle');
@@ -279,6 +314,7 @@ function scoutStep(u,dt){
       soundEffect('treasure');msg('Parker found treasure! +'+t.label+'.');
     }
   }
+  tendMemorial(u);
 }
 
 const NAV_SIZE=20,NAV_COLS=Math.ceil(900/NAV_SIZE),NAV_ROWS=Math.ceil(590/NAV_SIZE);
@@ -437,7 +473,9 @@ function choosePatron(key){
   patron=key;paused=false;lastBattleCue.clear();playMusic();unlockAudio();soundEffect('select');
   if(key==='hades')for(let b of B)if(!b.side&&b.hp>0){b.max*=1.1;b.hp*=1.1}
   setPanel('base');
-  msg(GODS[key].name+' blesses your settlement. First raid in 3 minutes.');
+  msg(gameMode==='campaign'
+    ?'The kingdom begins on the west bank. Near home, a small shrine waits for Parker.'
+    :GODS[key].name+' blesses your settlement. First raid in 3 minutes.');
   update();
 }
 function isPowerAvailable(key){return !!patron&&(key==='harvest'||GODS[patron].power===key)}
@@ -616,7 +654,11 @@ function step(dt){
     let q=Q[0];q.p+=dt/US[q.k][8];
     if(q.p>=1){
       let b=q.k==='villager'?town(0):B.find(b=>!b.side&&b.hp&&b.p===1&&b.k===UNIT_BUILDING[q.k]);
-      if(b){U.push(naval(q.k)?unit(q.k,470,b.y+25,0):unit(q.k,b.x+(U.length%5-2)*22,Math.min(565,b.y+65),0));soundEffect('recruit')}
+      if(b){
+        U.push(naval(q.k)?unit(q.k,470,b.y+25,0):unit(q.k,b.x+(U.length%5-2)*22,Math.min(565,b.y+65),0));
+        if(gameMode==='campaign'&&q.k==='dragon')campaignProgress.add('dragon');
+        soundEffect('recruit');
+      }
       else US[q.k].slice(0,4).forEach((v,i)=>R[i]+=v);
       Q.shift();
     }
@@ -716,7 +758,18 @@ function step(dt){
   separateUnits(dt);
   for(const u of U){const dx=u.x-(u.prevX??u.x),dy=u.y-(u.prevY??u.y),distance=Math.hypot(dx,dy);u.walking=distance>.02;u.walkPhase=((u.walkPhase||0)+distance*.34)%(Math.PI*2);if(Math.abs(dx)>.08)u.facing=dx<0?-1:1;}
   U=U.filter(u=>u.hp);S=S.filter(u=>u.hp);shots=shots.filter(s=>(s[4]-=dt)>0);
-  if(!town(0)||!town(1)){if(!over){pauseMusic();soundEffect(town(0)?'victory':'defeat')}over=true;msg(town(0)?'Victory!':'Defeat!')}
+  if(!town(0)||!town(1)){
+    const won=!!town(0);
+    if(!over){
+      pauseMusic();
+      soundEffect(won?'victory':'defeat');
+      if(won&&gameMode==='campaign')campaignProgress.add('victory');
+      over=true;
+      msg(won&&gameMode==='campaign'
+        ?'For all the adventures still ahead, and for the home we always come back to.'
+        :won?'Victory!':'Defeat!');
+    }
+  }
   update();
 }
 const PALETTE={ink:'#392f25',dust:'#cbb180',ivory:'#f4e5c6',stone:'#dfcfaa',stoneShade:'#afa281',bronze:'#c39a59',gold:'#eacd7d',blue:'#39688e',blueLight:'#7bb6da',red:'#9e4942',redLight:'#ec8b78'};
@@ -971,18 +1024,82 @@ function drawEffects(){
     g.restore();
   }
 }
+function drawHunter(x,y){
+  g.save();
+  g.translate(x,y);
+  g.scale(1.25,1.25);
+  const fur='#f7e6c4',cream='#fff4dd',shade='#d8bd93',edge='#8f6e43';
+  const aura=g.createRadialGradient(0,-11,5,0,-11,48);
+  aura.addColorStop(0,'rgba(255,220,135,.52)');
+  aura.addColorStop(1,'rgba(255,220,135,0)');
+  ell(0,-11,48,48,aura);
+
+  // The wings sit behind the dog so the coat and curled tail read separately.
+  poly([[-11,4],[-29,-2],[-43,-19],[-45,-30],[-33,-24],[-17,-19],[-8,-6]],'#fff8e6','#b99f68',1.3);
+  poly([[6,-4],[19,-21],[38,-29],[44,-36],[44,-22],[37,-9],[21,2],[9,6]],'#fff8e6','#b99f68',1.3);
+  line(-36,-20,-18,-8,'#cfba8d',1.3);
+  line(-32,-13,-18,-6,'#cfba8d',1.3);
+  line(38,-25,22,-12,'#cfba8d',1.3);
+  line(35,-16,23,-8,'#cfba8d',1.3);
+
+  g.lineCap='round';
+  const tail=()=>{
+    g.beginPath();g.moveTo(-19,-2);
+    g.bezierCurveTo(-29,-5,-33,-23,-21,-24);
+    g.bezierCurveTo(-13,-25,-10,-16,-16,-15);
+    g.stroke();
+  };
+  g.lineWidth=8;g.strokeStyle=edge;tail();
+  g.lineWidth=5.5;g.strokeStyle=fur;tail();
+  g.lineCap='butt';
+  poly([[-20,3],[-16,15],[-9,15],[-9,7]],shade,edge,1);
+  poly([[1,5],[5,15],[12,14],[10,4]],fur,edge,1);
+  ell(-6,0,19,11,edge);
+  ell(-6,-1,18,10,fur);
+  ell(-2,4,12,5,cream);
+  poly([[0,-9],[2,-27],[13,-18],[16,-16],[24,-26],[26,-12]],fur,edge,1.3);
+  poly([[4,-24],[5,-16],[11,-17]],'#d6aa91');
+  poly([[23,-23],[20,-15],[24,-14]],'#d6aa91');
+  ell(13,-10,15,12,edge);
+  ell(13,-10,14,11,fur);
+  ell(15,-5,10,6,cream);
+  ell(24,-5,8,5,cream);
+  ell(30,-7,3.4,2.7,'#44352c');
+  ell(17,-12,2.1,1.6,'#44352c');
+  ell(17.6,-12.5,.65,.6,'#fff9e9');
+  g.strokeStyle='#ffe59a';g.lineWidth=2.7;
+  g.beginPath();g.ellipse(13,-34,15,4.3,0,0,Math.PI*2);g.stroke();
+  g.restore();
+}
+function drawMemorial(){
+  const shrine=gameMode==='campaign'?shrinePosition():null;
+  if(!shrine||!wasSeen(shrine))return;
+  const {x,y}=shrine;
+  ell(x+3,y+6,14,5,'#4d5939');
+  poly([[x-12,y+4],[x-9,y-8],[x-4,y-16],[x+7,y-16],[x+12,y-9],[x+13,y+4]],'#b5a183','#6c6248');
+  ell(x+1,y-5,3.5,2.5,'#655136');
+  for(let i=-1;i<=1;i++)ell(x+1+i*3,y-9+Math.abs(i),1.25,1.65,'#655136');
+  const flame=campaignProgress.has('shrine')?'#fff1b4':'#f6c474';
+  ell(x+13,y+3,3,2,'#7d6346');
+  ell(x+13,y,1.5,3,flame);
+}
 function drawFamily(){
  const h=town(0);if(!h)return;
- const icons=[['grove',-63,28,'#a6e5a2'],['dawn',63,28,'#ffe49b'],['hearth',0,-68,'#ffb886'],['hunter',0,52,'#fff0c7']];
+ const icons=[['grove',-63,28,'#a6e5a2'],['dawn',63,28,'#ffe49b'],['hearth',0,-68,'#ffb886']];
  for(const [k,dx,dy,col] of icons){if(!(familyUntil[k]>clock))continue;const x=h.x+dx,y=h.y+dy+Math.sin(clock*3)*3;g.save();g.globalAlpha=.9;ell(x,y+13,20,7,'rgba(255,239,190,.22)');
- if(k==='hunter'){poly([[x-7,y],[x-27,y-22],[x-24,y-5],[x-13,y+4]],'#fff4dc');poly([[x+5,y],[x+26,y-22],[x+24,y-5],[x+12,y+4]],'#fff4dc');ell(x-3,y,13,8,'#e3c9a0');ell(x+9,y-8,8,8,'#e3c9a0');poly([[x+2,y-12],[x+3,y-23],[x+10,y-13]],'#d8b88c');ell(x+15,y-5,4,3,'#463d34');g.strokeStyle='#ffe6a0';g.lineWidth=2;g.beginPath();g.ellipse(x+8,y-26,9,3,0,0,Math.PI*2);g.stroke();}
- else{poly([[x,y-10],[x-13,y+12],[x+13,y+12]],col);ell(x,y-15,7,7,'#f5d8b1');if(k==='grove'){for(let i=0;i<5;i++){const a=i*1.256;ell(x+Math.cos(a)*17,y+12+Math.sin(a)*6,3,3,'#f6b6db')}}if(k==='dawn'){for(let i=0;i<8;i++){const a=i*Math.PI/4;line(x+Math.cos(a)*13,y-14+Math.sin(a)*13,x+Math.cos(a)*20,y-14+Math.sin(a)*20,col,2)}}if(k==='hearth'){poly([[x,y-35],[x-5,y-24],[x+5,y-24]],'#ffdd9a')}}g.restore();}
+ poly([[x,y-10],[x-13,y+12],[x+13,y+12]],col);ell(x,y-15,7,7,'#f5d8b1');if(k==='grove'){for(let i=0;i<5;i++){const a=i*1.256;ell(x+Math.cos(a)*17,y+12+Math.sin(a)*6,3,3,'#f6b6db')}}if(k==='dawn'){for(let i=0;i<8;i++){const a=i*Math.PI/4;line(x+Math.cos(a)*13,y-14+Math.sin(a)*13,x+Math.cos(a)*20,y-14+Math.sin(a)*20,col,2)}}if(k==='hearth'){poly([[x,y-35],[x-5,y-24],[x+5,y-24]],'#ffdd9a')}g.restore();}
+ if(familyUntil.hunter>clock){
+   const height=familyUntil.hearth>clock?128:99;
+   drawHunter(h.x,h.y-height+Math.sin(clock*3)*3);
+ }
 }
 function draw(){
   ground();
   const objects=[];
   for(const n of N)if(wasSeen(n)||canSee(n))objects.push({y:n.y+8,render:()=>drawResource(n)});
   for(const b of knownBuildings())objects.push({y:b.y+b.h*.3,render:()=>drawBuilding(b)});
+  const shrine=gameMode==='campaign'?shrinePosition():null;
+  if(shrine)objects.push({y:shrine.y,render:drawMemorial});
   for(const t of treasures)if(!t.collected&&wasSeen(t))objects.push({y:t.y,render:()=>drawTreasure(t)});
   for(const u of U)if(!u.side||canSee(u))objects.push({y:u.y,render:()=>drawUnit(u)});
   objects.sort((a,b)=>a.y-b.y).forEach(o=>o.render());
@@ -993,7 +1110,7 @@ function draw(){
   if(over){
     rect(0,205,900,175,'rgba(24,31,26,.93)');line(230,216,670,216,'#bca16b',1.5);line(230,365,670,365,'#bca16b',1.5);
     text(town(0)?'VICTORY!':'DEFEAT',450,289,44,'#f2d794');
-    text(town(0)?'Your kingdom prevails.':'Your settlement has fallen.',450,328,18);
+    text(town(0)?(gameMode==='campaign'?'Kingdom of Home':'Your kingdom prevails.'):'Your settlement has fallen.',450,328,18);
   }
 }
 
@@ -1007,12 +1124,20 @@ function setPanel(panel){
   if(panel!==activePanel){mode=null;powerAim=null}
   if(!patron&&panel!=='choose')return;
   activePanel=panel;controls.className='panel-'+panel;
+  if(panel==='choose')campaignProgress.clear();
   buttons.tabBase?.setAttribute?.('aria-pressed',String(panel==='base'));
   buttons.tabProgression?.setAttribute?.('aria-pressed',String(panel==='progression'));
   buttons.tabDivine?.setAttribute?.('aria-pressed',String(panel==='divine'));
 }
 function army(){mode=null;S=U.filter(u=>!u.side&&combatant(u));if(S.length)soundEffect('select')}
-const choiceIntro=document.createElement('div');choiceIntro.className='choice-intro choose';choiceIntro.textContent='Choose your patron god';controls.append(choiceIntro);
+function chooseMode(next){
+  if(patron)return;
+  gameMode=next;
+  update();
+}
+button('modeSkirmish','Skirmish',()=>chooseMode('skirmish'),'choose mode-choice');
+button('modeCampaign','Kingdom of Home',()=>chooseMode('campaign'),'choose mode-choice');
+const choiceIntro=document.createElement('div');choiceIntro.className='choice-intro choose';controls.append(choiceIntro);
 for(const key of Object.keys(GODS)){
   const god=GODS[key],power=POWERS[god.power];
   button('choose_'+key,god.symbol+' '+god.name+'<small>'+god.passive+'</small><small>'+power.name+': '+power.description+'</small>',()=>choosePatron(key),'choose god-choice');
@@ -1027,7 +1152,14 @@ button('recallScout','Recall Parker',recallScout);
 panelHeading('Unit orders');
 button('all','All villagers',()=>{mode=null;S=U.filter(u=>!u.side&&u.k==='villager');soundEffect('select');msg('Villagers selected. Tap a resource, open ground or enemy.')});
 button('everyone','All units',()=>{mode=null;S=U.filter(u=>!u.side&&u.hp);msg(S.length+' units selected. Tap a destination or enemy.')});
-button('idle','Idle villager',()=>{mode=null;let u=U.find(u=>!u.side&&u.k==='villager'&&!u.job&&!u.t);if(u)S=[u]});
+button('idle','All idle villagers',()=>{
+  mode=null;
+  powerAim=null;
+  S=U.filter(u=>!u.side&&u.hp>0&&u.k==='villager'&&!u.job&&!u.t&&!u.target?.hp&&!u.defenseTarget?.hp);
+  if(S.length===0){msg('No idle villagers.');return}
+  soundEffect('select');
+  msg(S.length+' idle '+(S.length===1?'villager':'villagers')+' selected. Tap a resource or destination.');
+});
 button('army','Select army',army);
 button('attack','Army attack',()=>{if(paused||over)return;army();order(S,{x:735,y:300});S.forEach(u=>{u.aggressive=true});msg(S.length+' soldiers advancing east and engaging visible enemies.')});
 button('defend','Defend base',()=>{if(paused||over)return;army();order(S,{x:340,y:285});for(const u of S)u.guardPoint={...u.t};msg('Army guarding your base. Defenders return to formation after combat.')});
@@ -1054,6 +1186,14 @@ button('pause','Pause',()=>{if(over||!patron)return;paused=!paused;if(paused){pa
 button('reset','Restart',()=>{if(confirm('Restart this match?'))reset()},'global');
 let lastHudMarkup='';
 function update(){
+  updateCampaign();
+  if(!patron){
+    buttons.modeSkirmish.setAttribute?.('aria-pressed',String(gameMode==='skirmish'));
+    buttons.modeCampaign.setAttribute?.('aria-pressed',String(gameMode==='campaign'));
+    choiceIntro.textContent=gameMode==='campaign'
+      ?'Build a home, launch your Dragon Boat, and defend the west bank. Choose your patron god.'
+      :'Choose your patron god.';
+  }
   const age=AGES[ageIndex];
   const researchLabel=research?(research.kind==='age'?AGES[research.key].name:TECHNOLOGIES[research.key].name):'';
   const seconds=research?Math.max(0,Math.ceil(research.remaining)):0;

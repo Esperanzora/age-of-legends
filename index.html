@@ -7,18 +7,24 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css?v=0.10.0">
+  <style>
+    #controls .mode-choice { grid-column:span 3 }
+    #controls .mode-choice[aria-pressed="true"] { background:#74603d;border-color:#e2c382 }
+    #campaign-goal { padding:5px 0 1px;font:600 12px/1.35 system-ui,sans-serif;color:#f3ddad;white-space:pre-line }
+  </style>
   <title>Age of Legends</title>
 </head>
 <body>
   <header>
     <div class="header-top">
-      <div><strong>AGE OF LEGENDS</strong> <span class="version">V0.10.0 Mobile</span></div>
+      <div><strong>AGE OF LEGENDS</strong> <span class="version">V1.0 Mobile</span></div>
       <div class="audio-controls">
         <button id="music-toggle" type="button" aria-pressed="false">Music off</button>
         <button id="sfx-toggle" type="button" aria-pressed="true" title="Toggle sound effects">SFX on</button>
       </div>
     </div>
     <div id="hud"></div>
+    <div id="campaign-goal" role="status" hidden></div>
   </header>
   <audio id="music-track" src="dusk-theme.mp3" preload="auto" loop playsinline></audio>
   <main>
@@ -28,6 +34,6 @@
     </section>
     <aside id="controls"></aside>
   </main>
-  <script src="game.js?v=0.10.0"></script>
+  <script src="game.js?v=1.0"></script>
 </body>
 </html>
