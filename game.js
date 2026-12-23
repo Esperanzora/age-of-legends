@@ -62,6 +62,7 @@ function familyCast(k){if(!canFamily(k))return;const a=FAMILY[k],h=town(0);R[3]-
 function hunterGuard(b){if(hunterUsed||b.side||b.k!=='town'||b.hp>b.max*.25)return;hunterUsed=true;b.hp=Math.min(b.max,b.hp+250);familyUntil.hunter=clock+12;effects.push({x:b.x,y:b.y,radius:100,color:'#fff0c7',time:3,total:3});soundEffect('cast');msg('Hunter, the Eternal Guardian, watches over your home.');}
 
 const campaignGoal=document.querySelector('#campaign-goal');
+const CAMPAIGN_NAME='Kingdom of Jeff';
 const shrineNote=document.querySelector('#shrine-note');
 const VICTORY_NOTE='Of all the kingdoms you could build, my favorite is the little one we built together.\n— Elle';
 const campaignMilestones=[
@@ -94,7 +95,7 @@ function updateCampaign(){
   const next=campaignMilestones.find(m=>!campaignProgress.has(m.key));
   const earned=campaignMilestones.filter(m=>campaignProgress.has(m.key)).map(m=>m.done);
   if(campaignProgress.has('shrine'))earned.push('Hunter’s shrine found');
-  const copy=over?(town(0)?'Kingdom of Home complete':'Kingdom of Home ended'):'Kingdom of Home · '+next.goal+'.';
+  const copy=over?CAMPAIGN_NAME+(town(0)?' complete':' ended'):CAMPAIGN_NAME+' · '+next.goal+'.';
   const detail=earned.length?'\n'+earned.map(label=>'✓ '+label).join('   '):'';
   if(campaignGoal.textContent!==copy+detail)campaignGoal.textContent=copy+detail;
 }
@@ -1166,7 +1167,7 @@ function draw(){
   if(over){
     rect(0,205,900,175,'rgba(24,31,26,.93)');line(230,216,670,216,'#bca16b',1.5);line(230,365,670,365,'#bca16b',1.5);
     text(town(0)?'VICTORY!':'DEFEAT',450,289,44,'#f2d794');
-    text(town(0)?(gameMode==='campaign'?'Kingdom of Home':'Your kingdom prevails.'):'Your settlement has fallen.',450,328,18);
+    text(town(0)?(gameMode==='campaign'?CAMPAIGN_NAME:'Your kingdom prevails.'):'Your settlement has fallen.',450,328,18);
   }
 }
 
@@ -1195,7 +1196,7 @@ function chooseMode(next){
   update();
 }
 button('modeSkirmish','Skirmish',()=>chooseMode('skirmish'),'choose mode-choice');
-button('modeCampaign','Kingdom of Home',()=>chooseMode('campaign'),'choose mode-choice');
+button('modeCampaign',CAMPAIGN_NAME,()=>chooseMode('campaign'),'choose mode-choice');
 const difficultyTitle=document.createElement('div');
 difficultyTitle.className='choose difficulty-title';
 difficultyTitle.textContent='Difficulty';
