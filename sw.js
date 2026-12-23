@@ -1,8 +1,8 @@
-const CACHE='legends-v083-mobile-11';
+const CACHE='legends-v090-family-1';
 const THEME='dusk-theme.mp3';
-const SOUNDS=['age','beast','build','cast','collapse','defeat','food','gather','gold','order','raid','recruit','select','shield','siege','steel','treasure','victory','volley','wood'];
+const SOUNDS=['select2','select3','order2','order3','gather2','age','beast','build','cast','collapse','defeat','food','gather','gold','order','raid','recruit','select','shield','siege','steel','treasure','victory','volley','wood'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll([
-  './','./index.html','./style.css','./style.css?v=0.8.3','./game.js','./game.js?v=0.8.3',
+  './','./index.html','./style.css','./style.css?v=0.9.0','./game.js','./game.js?v=0.9.0',
   './manifest.json','./icon-192.png','./icon-512.png','./'+THEME,...SOUNDS.map(name=>'./sfx-'+name+'.wav')
 ])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('legends-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
