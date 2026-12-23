@@ -6,6 +6,11 @@ const DIFFICULTIES={
 };
 let difficulty='standard';
 let BALANCE=DIFFICULTIES.standard;
+const DEFENSES={
+  veteran:{radius:180,posts:[['hoplite',610,320],['archer',684,322]]},
+  legend:{radius:220,posts:[['hoplite',610,320],['archer',680,319],['hoplite',607,390],['archer',689,407]],tower:{x:640,y:451}},
+};
+let defenseCalled=false;
 const timeLabel=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 const BS={dock:[100,0,350,48,44,8],house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={dragon:[0,150,75,10,240,22,145,105,12],warship:[0,100,60,0,170,15,130,72,10],villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],chimera:[150,0,0,25,320,44,33,95,10],parker:[0,0,0,0,65,0,0,130,0]};
 const AGES=[
@@ -58,7 +63,7 @@ function hunterGuard(b){if(hunterUsed||b.side||b.k!=='town'||b.hp>b.max*.25)retu
 
 const campaignGoal=document.querySelector('#campaign-goal');
 const shrineNote=document.querySelector('#shrine-note');
-const VICTORY_NOTE='Of all the kingdoms you could build, I’m happiest in the little one we built together.\n— Elle';
+const VICTORY_NOTE='Of all the kingdoms you could build, my favorite is the little one we built together.\n— Elle';
 const campaignMilestones=[
   {key:'temple',goal:'Build a Temple to earn favor',done:'Temple raised'},
   {key:'dragon',goal:'Reach the Heroic Age and train a Dragon Boat at your Dock',done:'Dragon Boat launched'},
@@ -451,7 +456,17 @@ function assignWorker(u,n,i=0){
   u.job=n;u.ox=(i%4-1.5)*24;u.oy=Math.floor(i/4)*22;u.ret=false;
   u.carry=0;u.t=gatherPoint(u);u.target=null;u.nav=null;
 }
-function enemyRecruitment(dt){
+function invadingTroops(){
+  const defense=DEFENSES[difficulty];
+  if(!defense)return [];
+  const strongpoints=B.filter(b=>b.side&&b.hp&&['town','tower','barracks'].includes(b.k));
+  return U.filter(u=>{
+    if(u.side||!u.hp||u.k==='parker'||naval(u.k)||u.x<570)return false;
+    if(!combatant(u)&&!(u.target?.side&&u.target.hp))return false;
+    return strongpoints.some(b=>d(u,b)<=defense.radius);
+  });
+}
+function enemyRecruitment(dt,invaders){
   if(enemyQueue){
     const b=B.find(b=>b.side&&b.hp&&b.k==='barracks'&&b.p===1);
     if(!b){enemyQueue.cost.forEach((v,i)=>enemyResources[i]+=v);enemyQueue=null}
@@ -467,7 +482,7 @@ function enemyRecruitment(dt){
   const b=B.find(b=>b.side&&b.hp&&b.k==='barracks');
   if(!b||enemyQueue||U.filter(u=>u.side&&u.hp&&combatant(u)).length>=BALANCE.maxEnemy)return;
   // Respond to nearby visible threats; otherwise diversify infantry and archers.
-  const threats=U.filter(u=>!u.side&&u.hp&&combatant(u)&&B.some(f=>f.side&&f.hp&&d(f,u)<200));
+  const threats=invaders.length?invaders:U.filter(u=>!u.side&&u.hp&&combatant(u)&&B.some(f=>f.side&&f.hp&&d(f,u)<200));
   const melee=threats.filter(u=>!ranged(u.k)).length,rangedCount=threats.length-melee;
   let k=threats.length>=2?(melee>rangedCount?'archer':'hoplite'):(Math.floor(clock/BALANCE.spawnInterval)%2?'hoplite':'archer');
   const affordable=k=>US[k].slice(0,4).every((v,i)=>enemyResources[i]>=v);
@@ -487,6 +502,19 @@ function choosePatron(key){
   enemyResources=[...BALANCE.treasury];
   const stronghold=town(1);
   if(stronghold)stronghold.max=stronghold.hp=BALANCE.townHealth;
+  defenseCalled=false;
+  const defense=DEFENSES[difficulty];
+  if(defense){
+    for(const [kind,x,y] of defense.posts){
+      const defender=unit(kind,x,y,1);
+      defender.defensePost={x,y};
+      U.push(defender);
+    }
+    if(defense.tower){
+      B.push(building('tower',defense.tower.x,defense.tower.y,1));
+      refreshNavigation(true);
+    }
+  }
   patron=key;paused=false;lastBattleCue.clear();playMusic();unlockAudio();soundEffect('select');
   if(key==='hades')for(let b of B)if(!b.side&&b.hp>0){b.max*=1.1;b.hp*=1.1}
   setPanel('base');
@@ -680,7 +708,13 @@ function step(dt){
       Q.shift();
     }
   }
-  enemyRecruitment(dt);
+  const invaders=invadingTroops();
+  if(invaders.length&&!defenseCalled){
+    defenseCalled=true;
+    // Call up the first emergency reinforcement immediately. It still costs resources and takes time to train.
+    if(!enemyQueue)spawn=Math.min(spawn,clock);
+  }
+  enemyRecruitment(dt,invaders);
   if(clock>=raid){
     raid+=BALANCE.raidInterval;
     const enemyShips=U.filter(u=>u.side&&naval(u.k)&&u.hp).length;
@@ -688,7 +722,7 @@ function step(dt){
       enemyResources[1]-=100;enemyResources[2]-=60;
       U.push(unit('warship',550,150+enemyShips*28,1));
     }
-    let wave=U.filter(u=>u.side&&u.hp&&combatant(u)&&!u.aggressive).slice(0,BALANCE.raidSize);
+    const wave=U.filter(u=>u.side&&u.hp&&combatant(u)&&!u.aggressive&&!u.defensePost&&(!invaders.length||naval(u.k))).slice(0,BALANCE.raidSize);
     wave.forEach(u=>{u.aggressive=true;u.target=null;u.t=null});
     if(wave.length){soundEffect('raid');msg('Enemy raid approaching!')}
   }
@@ -709,6 +743,14 @@ function step(dt){
       u.target=null;
     }
     if(!u.side&&u.target)u.lastTargetPosition={x:u.target.x,y:u.target.y};
+    if(u.side&&combatant(u)&&!u.aggressive&&(u.defensePost||invaders.length)){
+      // Archers target vulnerable ranged troops when they can reach them from the line.
+      const rangedTarget=ranged(u.k)?nearest(u,invaders.filter(v=>v.hp&&ranged(v.k)),US[u.k][6]):null;
+      u.target=rangedTarget||nearest(u,invaders.filter(v=>v.hp));
+      u.t=null;
+      if(u.target){engage(u,u.target,dt);continue}
+      if(u.defensePost){if(d(u,u.defensePost)>7)move(u,u.defensePost,dt);continue}
+    }
     if(u.k==='villager'){
       if(u.side){
         // Enemy workers are economic units, not extra soldiers.
@@ -1276,4 +1318,27 @@ function update(){
   buttons.cancelPower.disabled=!powerAim;
   buttons.pause.textContent=paused?'Resume':'Pause';
 }
+// Some mobile browsers still interpret a second tap as zoom in an installed game.
+// Cancel that default action while preserving the second control activation.
+let touchStart=null,lastTap=null;
+const closeTap=(a,b,radius)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)<=radius;
+document.addEventListener('touchstart',event=>{
+  touchStart=event.touches.length===1?event.touches[0]:null;
+  if(!touchStart)lastTap=null;
+},{passive:true});
+document.addEventListener('touchcancel',()=>{touchStart=lastTap=null},{passive:true});
+document.addEventListener('touchend',event=>{
+  const start=touchStart;
+  const end=event.changedTouches[0];
+  touchStart=null;
+  if(!start||!end||event.touches.length||!closeTap(start,end,10)){lastTap=null;return}
+  const time=event.timeStamp;
+  const previous=lastTap;
+  lastTap={time,clientX:end.clientX,clientY:end.clientY};
+  if(!previous||time-previous.time>350||!closeTap(previous,end,40)||!event.cancelable)return;
+  event.preventDefault();
+  // Canvas input already ran on pointerdown. Buttons and summaries use click.
+  const control=event.target.closest?.('button:not(:disabled), summary');
+  if(control)control.click();
+},{passive:false});
 c.onpointerdown=e=>{if(!patron||paused||over)return;if(sfxEnabled)unlockAudio();let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(water(p)||p.x+a[3]/2>443||p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));refreshNavigation(true);mode=null;soundEffect('order');update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];if(tapped.k!=='parker')soundEffect('select');msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);soundEffect('order');msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);soundEffect(n?'gather':'order');if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>assignWorker(u,n,i));msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseMusic();stopCues();if(patron){paused=true;update()}}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);

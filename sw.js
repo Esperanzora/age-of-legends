@@ -1,8 +1,8 @@
-const CACHE='legends-v110-kingdom-home';
+const CACHE='legends-v111-kingdom-home';
 const THEME='dusk-theme.mp3';
 const SOUNDS=['select2','select3','order2','order3','gather2','age','beast','build','cast','collapse','defeat','food','gather','gold','order','raid','recruit','select','shield','siege','steel','treasure','victory','volley','wood'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll([
-  './','./index.html','./style.css','./style.css?v=0.10.0','./game.js','./game.js?v=1.1',
+  './','./index.html','./style.css','./style.css?v=0.10.0','./game.js','./game.js?v=1.1.1',
   './manifest.json','./icon-192.png','./icon-512.png','./'+THEME,...SOUNDS.map(name=>'./sfx-'+name+'.wav')
 ])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('legends-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

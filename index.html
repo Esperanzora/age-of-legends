@@ -8,6 +8,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css?v=0.10.0">
   <style>
+    html, body, header, main, section, #controls, button, summary { touch-action:manipulation }
     #controls .mode-choice { grid-column:span 3 }
     #controls button.difficulty-choice { grid-column:span 2 }
     #controls .mode-choice[aria-pressed="true"], #controls .difficulty-choice[aria-pressed="true"] { background:#74603d;border-color:#e2c382 }
@@ -23,7 +24,7 @@
 <body>
   <header>
     <div class="header-top">
-      <div><strong>AGE OF LEGENDS</strong> <span class="version">V1.1 Mobile</span></div>
+      <div><strong>AGE OF LEGENDS</strong> <span class="version">V1.1.1 Mobile</span></div>
       <div class="audio-controls">
         <button id="music-toggle" type="button" aria-pressed="false">Music off</button>
         <button id="sfx-toggle" type="button" aria-pressed="true" title="Toggle sound effects">SFX on</button>
@@ -44,6 +45,6 @@
     </section>
     <aside id="controls"></aside>
   </main>
-  <script src="game.js?v=1.1"></script>
+  <script src="game.js?v=1.1.1"></script>
 </body>
 </html>
