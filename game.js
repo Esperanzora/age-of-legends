@@ -50,7 +50,7 @@ const POWERS={
   harvest:{name:'Sacred Harvest',cost:10,cooldown:55,age:1,description:'Gain 70 food, 50 wood and 30 gold',color:'#d2eca3'}
 };
 let patron=null,powerAim=null,powerCooldowns={},effects=[];
-const FAMILY={grove:{name:'Sylvie · Guardian of the Grove',cost:8,age:1,cooldown:65,description:'Heal villagers by 20 and gather 20% faster for 25s',color:'#a6e5a2'},dawn:{name:'Elias · Bringer of Dawn',cost:0,age:2,cooldown:90,description:'Gain 8 favor and reveal the area around home for 20s',color:'#ffe49b'},hearth:{name:'Elle · Guardian of the Hearth',cost:10,age:1,cooldown:75,description:'Restore 100 health to each friendly building',color:'#ffb886'}};
+const FAMILY={grove:{name:'Sylvie · Guardian of the Grove',cost:8,age:1,cooldown:65,description:'Heal villagers by 20 and gather 20% faster for 25s',color:'#a6e5a2'},dawn:{name:'Eli · Bringer of Dawn',cost:0,age:2,cooldown:90,description:'Gain 8 favor and reveal the area around home for 20s',color:'#ffe49b'},hearth:{name:'Elle · Guardian of the Hearth',cost:10,age:1,cooldown:75,description:'Restore 100 health to each friendly building',color:'#ffb886'}};
 let familyUntil={},familyReady={},hunterUsed=false;
 function familyWait(k){return Math.max(0,Math.ceil((familyReady[k]||0)-clock))}
 function canFamily(k){const a=FAMILY[k];return !!patron&&!paused&&!over&&ageIndex>=a.age&&R[3]>=a.cost&&!familyWait(k)&&!!town(0)}
@@ -1008,6 +1008,33 @@ function drawSelection(u){
   if(S.includes(u)){g.strokeStyle='#ffe6a0';g.lineWidth=2.4;g.beginPath();g.ellipse(u.x,u.y+7,large(u.k)?19:15,large(u.k)?11:9,0,0,Math.PI*2);g.stroke()}
   if(!u.side&&u.boostUntil>clock){g.strokeStyle='#8be7ed';g.lineWidth=2;g.beginPath();g.ellipse(u.x,u.y+8,21,11,0,0,Math.PI*2);g.stroke()}
 }
+function drawDogSprite(step,collar,guardian=false){
+  const fur=guardian?'#f6e5c7':'#fffaf0';
+  const shade=guardian?'#d8bb91':'#eae3d2';
+  const muzzle=guardian?'#fff4dd':'#f9f5ea';
+  if(guardian){
+    line(-8,3,-10-step,10,shade,3.5);
+    line(1,3,3+step,10,shade,3.5);
+    poly([[8,-15],[13,-24],[16,-13]],shade);
+  }
+  line(-12,3,-14+step,10,shade,4);
+  line(4,3,6-step,10,fur,4);
+  ell(-3,-2,15,9,fur);
+  ell(3,4,9,4,shade);
+  ell(11,-8,8,8,fur);
+  ell(15,-5,7,4,muzzle);
+  ell(19,-6,2.5,2.5,'#342d25');
+  ell(12,-10,1.5,1.5,'#332c23');
+  poly([[4,-12],[7,-24],[13,-13]],fur,shade);
+  poly([[7,-14],[8,-21],[10,-14]],shade);
+  g.strokeStyle=fur;g.lineWidth=5;g.lineCap='round';
+  g.beginPath();g.arc(-19,-12,8,Math.PI*.2+Math.sin(clock*6)*.2,Math.PI*1.85);g.stroke();
+  g.lineCap='butt';
+  if(guardian){
+    poly([[4,-7],[7,-7],[12,2],[8,4]],collar,'#82372c',.8);
+    ell(10,3,1.6,1.9,'#e7b447');
+  }else poly([[3,-6],[12,-5],[9,1],[4,1]],collar,'#d0dddc');
+}
 function drawUnit(u){
   const {x,y,k}=u,team=faction(u),walking=u.walking||false,phase=u.walkPhase||0,step=walking?Math.sin(phase)*4:0,bob=walking?Math.abs(Math.sin(phase))*1.7:0,face=u.facing===-1?-1:1;
   const swing=u.attackUntil>clock?1:0;
@@ -1016,13 +1043,7 @@ function drawUnit(u){
   ell(x+4,y+9,large(k)?21:k==='parker'?19:12,large(k)?8:5,'rgba(26,39,25,.32)');
   g.save();g.translate(x,y-bob);g.scale(face,1);
   if(k==='parker'){
-    const fur='#fffaf0',shade='#eae3d2';
-    line(-12,3,-14+step,10,shade,4);line(4,3,6-step,10,fur,4);
-    ell(-3,-2,15,9,fur);ell(3,4,9,4,shade);ell(11,-8,8,8,fur);
-    ell(15,-5,7,4,'#f9f5ea');ell(19,-6,2.5,2.5,'#342d25');ell(12,-10,1.5,1.5,'#332c23');
-    poly([[4,-12],[7,-24],[13,-13]],fur,shade);poly([[7,-14],[8,-21],[10,-14]],shade);
-    g.strokeStyle=fur;g.lineWidth=5;g.lineCap='round';g.beginPath();g.arc(-19,-12,8,Math.PI*.2+Math.sin(clock*6)*.2,Math.PI*1.85);g.stroke();g.lineCap='butt';
-    poly([[3,-6],[12,-5],[9,1],[4,1]],team.main,'#d0dddc');
+    drawDogSprite(step,team.main);
   }else if(k==='cavalry'){
     line(-13,3,-15+step,12,'#654c34',4);line(10,4,13-step,12,'#694c35',4);ell(-1,0,18,10,'#97663d');ell(12,-8,8,10,'#a87345');
     poly([[9,-14],[13,-23],[16,-13]],'#795338');ell(18,-5,6,4,'#c29765');ell(14,-11,1.8,1.8,'#413021');line(-18,1,-24,-7,'#68442d',4);
@@ -1090,48 +1111,20 @@ function drawEffects(){
 function drawHunter(x,y){
   g.save();
   g.translate(x,y);
-  g.scale(1.25,1.25);
-  const fur='#f7e6c4',cream='#fff4dd',shade='#d8bd93',edge='#8f6e43';
+  g.scale(1.45,1.45);
   const aura=g.createRadialGradient(0,-11,5,0,-11,48);
   aura.addColorStop(0,'rgba(255,220,135,.52)');
   aura.addColorStop(1,'rgba(255,220,135,0)');
   ell(0,-11,48,48,aura);
 
-  // The wings sit behind the dog so the coat and curled tail read separately.
-  poly([[-11,4],[-29,-2],[-43,-19],[-45,-30],[-33,-24],[-17,-19],[-8,-6]],'#fff8e6','#b99f68',1.3);
-  poly([[6,-4],[19,-21],[38,-29],[44,-36],[44,-22],[37,-9],[21,2],[9,6]],'#fff8e6','#b99f68',1.3);
-  line(-36,-20,-18,-8,'#cfba8d',1.3);
-  line(-32,-13,-18,-6,'#cfba8d',1.3);
-  line(38,-25,22,-12,'#cfba8d',1.3);
-  line(35,-16,23,-8,'#cfba8d',1.3);
-
-  g.lineCap='round';
-  const tail=()=>{
-    g.beginPath();g.moveTo(-19,-2);
-    g.bezierCurveTo(-29,-5,-33,-23,-21,-24);
-    g.bezierCurveTo(-13,-25,-10,-16,-16,-15);
-    g.stroke();
-  };
-  g.lineWidth=8;g.strokeStyle=edge;tail();
-  g.lineWidth=5.5;g.strokeStyle=fur;tail();
-  g.lineCap='butt';
-  poly([[-20,3],[-16,15],[-9,15],[-9,7]],shade,edge,1);
-  poly([[1,5],[5,15],[12,14],[10,4]],fur,edge,1);
-  ell(-6,0,19,11,edge);
-  ell(-6,-1,18,10,fur);
-  ell(-2,4,12,5,cream);
-  poly([[0,-9],[2,-27],[13,-18],[16,-16],[24,-26],[26,-12]],fur,edge,1.3);
-  poly([[4,-24],[5,-16],[11,-17]],'#d6aa91');
-  poly([[23,-23],[20,-15],[24,-14]],'#d6aa91');
-  ell(13,-10,15,12,edge);
-  ell(13,-10,14,11,fur);
-  ell(15,-5,10,6,cream);
-  ell(24,-5,8,5,cream);
-  ell(30,-7,3.4,2.7,'#44352c');
-  ell(17,-12,2.1,1.6,'#44352c');
-  ell(17.6,-12.5,.65,.6,'#fff9e9');
-  g.strokeStyle='#ffe59a';g.lineWidth=2.7;
-  g.beginPath();g.ellipse(13,-34,15,4.3,0,0,Math.PI*2);g.stroke();
+  // Small wings sit behind the shoulders, leaving the dog's profile visible.
+  poly([[-5,-3],[-17,-5],[-28,-15],[-31,-26],[-19,-21],[-9,-17],[-2,-8]],'#fff8e6','#b99f68',1);
+  poly([[1,-3],[10,-18],[20,-23],[28,-27],[26,-16],[18,-8],[8,0]],'#fff8e6','#b99f68',1);
+  line(-25,-19,-13,-11,'#cfba8d',1);
+  line(23,-20,15,-13,'#cfba8d',1);
+  drawDogSprite(0,'#d44437',true);
+  g.strokeStyle='#ffe59a';g.lineWidth=2.2;
+  g.beginPath();g.ellipse(11,-33,11,3.5,0,0,Math.PI*2);g.stroke();
   g.restore();
 }
 function drawMemorial(){
