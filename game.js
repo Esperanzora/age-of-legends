@@ -1,5 +1,5 @@
 'use strict';const c=document.querySelector('#map'),g=c.getContext('2d'),hud=document.querySelector('#hud'),status=document.querySelector('#status'),controls=document.querySelector('#controls');const N=[{x:85,y:90,k:'wood',r:48},{x:300,y:85,k:'gold',r:38},{x:95,y:480,k:'food',r:40},{x:390,y:490,k:'wood',r:48},{x:810,y:490,k:'gold',r:39},{x:865,y:225,k:'wood',r:37},{x:685,y:525,k:'food',r:36}];const BALANCE={firstRaid:180,raidInterval:90,firstSpawn:60,spawnInterval:40,maxEnemy:8,raidSize:3,enemyDamage:.8,enemyTowerDamage:9};
-const BS={house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],chimera:[150,0,0,25,320,44,33,95,10],parker:[0,0,0,0,65,0,0,130,0]};
+const BS={dock:[100,0,350,48,44,8],house:[50,0,220,48,42,5],barracks:[100,0,400,70,55,8],temple:[100,50,350,65,60,9],tower:[80,50,320,34,66,8],town:[0,0,1000,100,75,1]},US={dragon:[0,150,75,10,240,22,145,105,12],warship:[0,100,60,0,170,15,130,72,10],villager:[50,0,0,0,60,6,25,62,4],hoplite:[60,0,40,0,125,17,28,70,5],archer:[0,40,40,0,65,10,125,65,5],minotaur:[100,0,0,10,260,35,30,58,7],cavalry:[75,0,45,0,155,21,28,100,6],ballista:[0,100,60,0,95,20,170,42,8],chimera:[150,0,0,25,320,44,33,95,10],parker:[0,0,0,0,65,0,0,130,0]};
 const AGES=[
   {name:'Archaic Age',cost:[0,0,0,0],time:0,unlock:'Basic economy, infantry and myth units'},
   {name:'Classical Age',cost:[150,0,60,0],time:8,unlock:'Hippikon and Better tools'},
@@ -11,13 +11,18 @@ const TECHNOLOGIES={
   arms:{name:'Tempered arms',age:2,cost:[80,0,60,0],time:10,effect:'+20% military damage'},
   stone:{name:'Stonework',age:3,cost:[0,100,75,0],time:12,effect:'+25% building health and tower damage'}
 };
-const UNIT_AGE={cavalry:1,ballista:2,chimera:3};
-const UNIT_BUILDING={villager:'town',hoplite:'barracks',archer:'barracks',minotaur:'temple',cavalry:'barracks',ballista:'barracks',chimera:'temple'};
-const UNIT_NAMES={villager:'Villager',hoplite:'Hoplite',archer:'Toxotes',minotaur:'Minotaur',cavalry:'Hippikon',ballista:'Petrobolos',chimera:'Chimera',parker:'Parker'};
+const UNIT_AGE={dragon:2,warship:1,cavalry:1,ballista:2,chimera:3};
+const UNIT_BUILDING={dragon:'dock',warship:'dock',villager:'town',hoplite:'barracks',archer:'barracks',minotaur:'temple',cavalry:'barracks',ballista:'barracks',chimera:'temple'};
+const UNIT_NAMES={dragon:'Dragon Boat',warship:'Warship',villager:'Villager',hoplite:'Hoplite',archer:'Toxotes',minotaur:'Minotaur',cavalry:'Hippikon',ballista:'Petrobolos',chimera:'Chimera',parker:'Parker'};
 const trainable=Object.keys(US).filter(k=>k!=='parker');
 const combatant=u=>u.k!=='villager'&&u.k!=='parker';
-const ranged=k=>k==='archer'||k==='ballista';
-const large=k=>k==='minotaur'||k==='chimera'||k==='cavalry'||k==='ballista';
+const naval=k=>k==='dragon'||k==='warship';
+const water=p=>p.x>=450&&p.x<=570;
+const bridge=p=>p.y>=255&&p.y<=310||p.y>=395&&p.y<=450;
+const boatPoint=p=>({x:Math.max(465,Math.min(555,p.x)),y:Math.max(25,Math.min(565,p.y))});
+let dragonReady=0;
+const ranged=k=>naval(k)||k==='archer'||k==='ballista';
+const large=k=>naval(k)||k==='minotaur'||k==='chimera'||k==='cavalry'||k==='ballista';
 const resources=['food','wood','gold','favor'];
 const costText=a=>a.map((v,i)=>v?v+' '+resources[i]:'').filter(Boolean).join(' · ');
 const GODS={
@@ -32,7 +37,7 @@ const POWERS={
   harvest:{name:'Sacred Harvest',cost:10,cooldown:55,age:1,description:'Gain 70 food, 50 wood and 30 gold',color:'#d2eca3'}
 };
 let patron=null,powerAim=null,powerCooldowns={},effects=[];
-const FAMILY={grove:{name:'Sylvie · Guardian of the Grove',cost:8,age:1,cooldown:65,description:'Heal villagers by 20 and gather 20% faster for 25s',color:'#a6e5a2'},dawn:{name:'Elias · Bringer of Dawn',cost:0,age:2,cooldown:90,description:'Gain 8 favor and reveal the area around home for 20s',color:'#ffe49b'},hearth:{name:'Guardian of the Hearth',cost:10,age:1,cooldown:75,description:'Restore 100 health to each friendly building',color:'#ffb886'}};
+const FAMILY={grove:{name:'Sylvie · Guardian of the Grove',cost:8,age:1,cooldown:65,description:'Heal villagers by 20 and gather 20% faster for 25s',color:'#a6e5a2'},dawn:{name:'Elias · Bringer of Dawn',cost:0,age:2,cooldown:90,description:'Gain 8 favor and reveal the area around home for 20s',color:'#ffe49b'},hearth:{name:'Elle · Guardian of the Hearth',cost:10,age:1,cooldown:75,description:'Restore 100 health to each friendly building',color:'#ffb886'}};
 let familyUntil={},familyReady={},hunterUsed=false;
 function familyWait(k){return Math.max(0,Math.ceil((familyReady[k]||0)-clock))}
 function canFamily(k){const a=FAMILY[k];return !!patron&&!paused&&!over&&ageIndex>=a.age&&R[3]>=a.cost&&!familyWait(k)&&!!town(0)}
@@ -171,8 +176,8 @@ let seen=new Uint8Array(COLS*ROWS),visible=new Uint8Array(COLS*ROWS),rememberedB
 const VISION={villager:110,hoplite:145,archer:175,minotaur:150,cavalry:180,ballista:190,chimera:175,parker:200,town:265,tower:210,house:95,barracks:125,temple:125};
 let treasures=[],enemyResources=[0,0,0,0],enemyQueue=null,enemySpent=0;
 const TREASURES=[
-  {x:525,y:80,loot:[0,40,0,0],label:'40 wood'},
-  {x:540,y:530,loot:[0,0,35,0],label:'35 gold'},
+  {x:610,y:80,loot:[0,40,0,0],label:'40 wood'},
+  {x:605,y:530,loot:[0,0,35,0],label:'35 gold'},
   {x:865,y:90,loot:[0,0,0,5],label:'5 favor'}
 ];
 function cellIndex(p){return Math.max(0,Math.min(ROWS-1,Math.floor(p.y/CELL)))*COLS+Math.max(0,Math.min(COLS-1,Math.floor(p.x/CELL)))}
@@ -238,7 +243,7 @@ function scoutPathSafe(u,p){
   return true;
 }
 function scoutDestination(u){
-  const safe=p=>scoutPathSafe(u,p);
+  const safe=p=>!obstacleAt(p)&&scoutPathSafe(u,p);
   const cache=nearest(u,treasures.filter(t=>!t.collected&&wasSeen(t)&&safe(t)));
   if(cache)return {x:cache.x,y:cache.y};
   // Explore the nearest unknown frontier, skipping known hostile positions.
@@ -283,6 +288,7 @@ function footprint(b){
   return {x:b.x,y:b.y,hx:b.w*.5,hy:b.h*.32};
 }
 function obstacleAt(p){
+  if(water(p)&&!bridge(p))return true;
   for(const o of obstacles){
     if(o.r){const dx=p.x-o.x,dy=p.y-o.y;if(dx*dx+dy*dy<o.r*o.r)return true}
     else if(Math.abs(p.x-o.x)<o.hx&&Math.abs(p.y-o.y)<o.hy)return true;
@@ -371,6 +377,7 @@ function navPlan(from,requested){
   return result;
 }
 function travel(u,target,dt){
+  if(naval(u.k)){const p=boatPoint(target),dist=d(u,p),amount=Math.min(dist,unitSpeed(u)*dt);if(dist){u.x+=(p.x-u.x)*amount/dist;u.y+=(p.y-u.y)*amount/dist;}return dist<=amount+.01;}
   const goal=clampPoint(target);
   if(!u.nav||u.nav.revision!==navRevision||d(u.nav.request,goal)>12||(!u.nav.route.length&&d(u.nav.request,goal)>2)){
     u.nav={request:goal,revision:navRevision,route:navPlan(u,goal)};
@@ -422,7 +429,7 @@ function enemyRecruitment(dt){
   const cost=US[k].slice(0,4);cost.forEach((v,i)=>{enemyResources[i]-=v;enemySpent+=v});
   enemyQueue={k,cost,remaining:US[k][8]};
 }
-let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0&&u.k!=='parker').length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){familyUntil={};familyReady={};hunterUsed=false;pauseMusic(true,'ready');uid=0;enemyResources=[180,130,130,0];enemyQueue=null;enemySpent=0;navSignature='';seen.fill(0);visible.fill(0);rememberedBuildings=new Map();exploredPercent=0;nextVision=0;treasures=TREASURES.map(t=>({...t,collected:false}));patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('parker',325,390,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1),unit('villager',720,445,1),unit('villager',820,460,1),unit('villager',835,285,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;refreshNavigation(true);U.filter(u=>u.side&&u.k==='villager').forEach((u,i)=>assignWorker(u,[N[6],N[4],N[5]][i],i));refreshVision();msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){if(d(u,t)<=stop+0.5&&!obstacleAt(u))return true;return travel(u,t,dt)}function unitSpeed(u){
+let U,B,R,Q,S,mode,paused,over,clock,raid,spawn,last=0,shots=[],uid=0;const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),msg=s=>status.textContent=s;function unit(k,x,y,side){return{id:uid++,k,x,y,side,hp:US[k][4],max:US[k][4],cd:0,carry:0}}function building(k,x,y,side,p=1){let a=BS[k],hp=side&&k==='town'?750:a[2]*(!side&&completed.has('stone')?1.25:1)*(!side&&patron==='hades'?1.1:1);return{k,x,y,side,p,hp,max:hp,w:a[3],h:a[4],structure:true,cd:0}}const town=s=>B.find(b=>b.side===s&&b.k==='town'&&b.hp>0),has=k=>B.some(b=>b.side===0&&b.k===k&&b.hp>0&&b.p===1),cap=()=>10+5*B.filter(b=>b.side===0&&b.k==='house'&&b.hp>0&&b.p===1).length,count=()=>U.filter(u=>!u.side&&u.hp>0&&u.k!=='parker').length+Q.length;const afford=a=>a.every((v,i)=>R[i]>=v),pay=a=>a.forEach((v,i)=>R[i]-=v),bc=k=>[0,BS[k][0],BS[k][1],0];function reset(){dragonReady=0;familyUntil={};familyReady={};hunterUsed=false;pauseMusic(true,'ready');uid=0;enemyResources=[180,130,130,0];enemyQueue=null;enemySpent=0;navSignature='';seen.fill(0);visible.fill(0);rememberedBuildings=new Map();exploredPercent=0;nextVision=0;treasures=TREASURES.map(t=>({...t,collected:false}));patron=null;powerAim=null;powerCooldowns={};effects=[];ageIndex=0;research=null;completed=new Set();activePanel='choose';R=[350,300,200,0];U=[unit('villager',165,365,0),unit('villager',215,380,0),unit('villager',265,365,0),unit('hoplite',310,310,0),unit('parker',325,390,0),unit('hoplite',650,355,1),unit('hoplite',750,390,1),unit('archer',690,205,1),unit('villager',720,445,1),unit('villager',820,460,1),unit('villager',835,285,1)];B=[building('town',220,285,0),building('town',720,285,1),building('barracks',775,185,1),building('tower',625,285,1),building('house',820,355,1),building('dock',590,150,1)];Q=[];S=[];shots=[];mode=null;paused=over=false;clock=0;raid=BALANCE.firstRaid;spawn=BALANCE.firstSpawn;refreshNavigation(true);U.filter(u=>u.side&&u.k==='villager').forEach((u,i)=>assignWorker(u,[N[6],N[4],N[5]][i],i));refreshVision();msg('Choose a patron god to start. The raid timer will not begin until you choose.');setPanel('choose');update()}function nearest(o,a,r=Infinity){let best=null;for(let v of a){let n=d(o,v);if(n<r){best=v;r=n}}return best}function move(u,t,dt,stop=0){if(d(u,t)<=stop+0.5&&!obstacleAt(u))return true;return travel(u,t,dt)}function unitSpeed(u){
   return US[u.k][7]*(!u.side&&patron==='poseidon'&&u.k==='cavalry'?1.15:1)*(!u.side&&u.boostUntil>clock?1.35:1);
 }
 function choosePatron(key){
@@ -486,7 +493,7 @@ function hit(a,b,n){
   shots.push([a.x,a.y,b.x,b.y,.25,a.k||'storm']);
   if(canSee(b)&&canSee(a)){
     if(a.k==='ballista')soundEffect('siege');
-    else if(a.k==='archer'||a.k==='tower')soundEffect('volley');
+    else if(a.k==='archer'||a.k==='tower'||naval(a.k))soundEffect('volley');
     else if(a.k==='minotaur'||a.k==='chimera')soundEffect('beast');
     else if(a.k)soundEffect(b.structure||b.k==='hoplite'?'shield':'steel');
     if(wasAlive&&!b.hp&&b.structure)soundEffect('collapse');
@@ -558,7 +565,7 @@ function engage(u,a,dt){
         radius=Math.min((f.hx+8)/Math.max(.0001,Math.abs(dx)),(f.hy+8)/Math.max(.0001,Math.abs(dy)))+range*.42;
       }
       const p=clampPoint({x:a.x+dx*radius,y:a.y+dy*radius});
-      if(!obstacleAt(p)){aim=p;break}
+      if(naval(u.k)){aim=boatPoint(p);break}if(!obstacleAt(p)){aim=p;break}
     }
     if(aim)move(u,aim,dt);
   }
@@ -575,7 +582,7 @@ function separateUnits(dt){
   for(let i=0;i<U.length;i++){
     const a=U[i];if(!a.hp)continue;
     for(let j=i+1;j<U.length;j++){
-      const b=U[j];if(!b.hp||a.side!==b.side)continue;
+      const b=U[j];if(!b.hp||a.side!==b.side||naval(a.k)||naval(b.k))continue;
       const minimum=large(a.k)||large(b.k)?23:17;
       let dx=b.x-a.x,dy=b.y-a.y,n=Math.hypot(dx,dy);
       if(n>=minimum)continue;
@@ -609,7 +616,7 @@ function step(dt){
     let q=Q[0];q.p+=dt/US[q.k][8];
     if(q.p>=1){
       let b=q.k==='villager'?town(0):B.find(b=>!b.side&&b.hp&&b.p===1&&b.k===UNIT_BUILDING[q.k]);
-      if(b){U.push(unit(q.k,b.x+(U.length%5-2)*22,Math.min(565,b.y+65),0));soundEffect('recruit')}
+      if(b){U.push(naval(q.k)?unit(q.k,470,b.y+25,0):unit(q.k,b.x+(U.length%5-2)*22,Math.min(565,b.y+65),0));soundEffect('recruit')}
       else US[q.k].slice(0,4).forEach((v,i)=>R[i]+=v);
       Q.shift();
     }
@@ -617,6 +624,7 @@ function step(dt){
   enemyRecruitment(dt);
   if(clock>=raid){
     raid+=BALANCE.raidInterval;
+    if(B.some(b=>b.side&&b.k==='dock'&&b.hp)&&!U.some(u=>u.side&&naval(u.k)&&u.hp)&&enemyResources[1]>=100&&enemyResources[2]>=60){enemyResources[1]-=100;enemyResources[2]-=60;U.push(unit('warship',550,150,1));}
     let wave=U.filter(u=>u.side&&u.hp&&combatant(u)&&!u.aggressive).slice(0,BALANCE.raidSize);
     wave.forEach(u=>{u.aggressive=true;u.target=null;u.t=null});
     if(wave.length){soundEffect('raid');msg('Enemy raid approaching!')}
@@ -626,6 +634,12 @@ function step(dt){
     if(!u.hp)continue;
     if(u.k==='parker'){scoutStep(u,dt);continue}
     u.cd-=dt;
+    if(naval(u.k)){
+      if(u.target&&(!u.target.hp||(!u.side&&!canSee(u.target))))u.target=null;
+      if(!u.target)u.target=nearest(u,[...enemyUnits(u),...B.filter(b=>b.side!==u.side&&b.hp&&(u.side||canSee(b)))],US[u.k][6]);
+      if(u.target){engage(u,u.target,dt);if(d(u,u.target)>US[u.k][6]+65)u.target=null;}else if(u.t){if(travel(u,u.t,dt))u.t=null;}else if(u.side||u.aggressive){travel(u,{x:u.side?535:480,y:Math.sin(clock*.035+u.id)*220+295},dt);}
+      continue;
+    }
     if(u.target&&!u.target.hp)u.target=null;
     if(!u.side&&u.target&&!canSee(u.target)){
       if(u.lastTargetPosition)u.t={...u.lastTargetPosition};
@@ -747,6 +761,9 @@ function paintTerrain(ctx){
     }
     if(i%47===0&&Math.abs(y-280)>32){ctx.fillStyle=i%2?'#eddb93':'#dcd9c3';ctx.fillRect(x,y,2,2)}
   }
+  const river=ctx.createLinearGradient(450,0,570,0);river.addColorStop(0,'#477f82');river.addColorStop(.5,'#315e78');river.addColorStop(1,'#477f82');ctx.fillStyle=river;ctx.fillRect(450,0,120,590);
+  for(let i=0;i<130;i++){const x=455+randomAt(i,710)*100,y=randomAt(i,711)*590;ctx.strokeStyle='rgba(180,220,212,.22)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+10,y+3);ctx.stroke();}
+  for(const y of [255,395]){ctx.fillStyle='#76553b';ctx.fillRect(443,y,134,55);ctx.fillStyle='#b79564';ctx.fillRect(443,y+5,134,45);for(let x=446;x<577;x+=9){ctx.strokeStyle='#886747';ctx.beginPath();ctx.moveTo(x,y+5);ctx.lineTo(x,y+50);ctx.stroke();}}
 }
 function ground(){
   if(!terrainCache){
@@ -835,7 +852,7 @@ function teamFlag(x,y,team,size=12){
   poly([[x,y-10],[x+size,y-8],[x+size*.65,y-3],[x+size,y+1],[x,y]],team.main,'#ecd19a',.8);
 }
 function drawBuilding(b){
-  const {x,y,w,h}=b,team=faction(b);buildingFoundation(x,y,w,h);
+  const {x,y,w,h}=b,team=faction(b);if(b.k==='dock'){const dx=b.side?-1:1;rect(x-18,y-18,36,36,'#765338');rect(Math.min(x,x+dx*42),y-9,42,18,'#ae8958');for(let i=0;i<5;i++)line(x+dx*i*9,y-9,x+dx*i*9,y+9,'#77563b',1);teamFlag(x,y-22,team);bar(b,y-35,42);if(b.p<1)text(Math.round(b.p*100)+'%',x,y+25,12);return;}buildingFoundation(x,y,w,h);
   if(b.p<1){
     rect(x-w/2,y-h*.15,w,h*.36,'#b49a67');
     for(let i=0;i<5;i++){const bx=x-w/2+i*w/4;line(bx,y+h*.24,bx,y-h*.6,'#775030',3);line(bx-5,y-h*.08,bx+5,y-h*.08,'#ba8c55',2)}
@@ -879,6 +896,7 @@ function drawUnit(u){
   const {x,y,k}=u,team=faction(u),walking=u.walking||false,phase=u.walkPhase||0,step=walking?Math.sin(phase)*4:0,bob=walking?Math.abs(Math.sin(phase))*1.7:0,face=u.facing===-1?-1:1;
   const swing=u.attackUntil>clock?1:0;
   drawSelection(u);
+  if(naval(k)){g.save();g.translate(x,y);g.scale(face,1);ell(0,8,28,8,'rgba(170,220,225,.32)');poly([[-29,-4],[29,-4],[22,8],[-21,8]],'#865234','#442f23',2);line(-23,-3,24,-3,team.main,4);for(let i=0;i<5;i++){const px=-19+i*9;ell(px,-8,3,4,'#e7c29a');line(px,-3,px+Math.sin(phase+i*.15)*5,13,'#e1c28d',2);}if(k==='dragon'){line(24,-2,30,-13,'#b7863b',5);ell(32,-15,7,5,'#e8bb58');ell(35,-16,1.5,1.5,'#32291f');poly([[28,-19],[25,-26],[32,-20]],'#d6a34b');ell(-17,-10,5,5,'#b64e3d');}else{line(0,-4,0,-26,'#d0b58a',2);poly([[0,-25],[0,-6],[19,-6]],team.highlight);}g.restore();bar(u,y-34,48);return;}
   ell(x+4,y+9,large(k)?21:k==='parker'?19:12,large(k)?8:5,'rgba(26,39,25,.32)');
   g.save();g.translate(x,y-bob);g.scale(face,1);
   if(k==='parker'){
@@ -940,7 +958,7 @@ function drawEffects(){
   for(const s of shots){
     if(!canSee({x:s[0],y:s[1]})||!canSee({x:s[2],y:s[3]}))continue;
     const f=Math.max(0,Math.min(1,1-s[4]/.25)),x=s[0]+(s[2]-s[0])*f,y=s[1]+(s[3]-s[1])*f;
-    if(s[5]==='archer'||s[5]==='tower'){line(x-8*(s[2]-s[0])/Math.max(1,d({x:s[0],y:s[1]},{x:s[2],y:s[3]})),y,x,y,'#e8d8ac',2)}
+    if(s[5]==='archer'||s[5]==='tower'||naval(s[5])){line(x-8*(s[2]-s[0])/Math.max(1,d({x:s[0],y:s[1]},{x:s[2],y:s[3]})),y,x,y,'#e8d8ac',2)}
     else if(s[5]==='ballista'){ell(x,y-Math.sin(f*Math.PI)*30,3.5,3.5,'#e0d3b2')}
     else if(s[5]==='storm'){line(s[0],s[1],s[2],s[3],'#fce79c',2.5)}
     else{g.save();g.globalAlpha=Math.max(0,s[4]/.25);line(s[2]-7,s[3]-8,s[2]+8,s[3]+1,'#fff1b6',2.5);g.restore()}
@@ -1016,6 +1034,9 @@ button('defend','Defend base',()=>{if(paused||over)return;army();order(S,{x:340,
 button('cancel','Clear selection',()=>{S=[];mode=null;powerAim=null});
 panelHeading('Construction');
 for(let k of ['house','barracks','temple','tower'])button(k,k[0].toUpperCase()+k.slice(1)+'<small>'+costText(bc(k))+'</small>',()=>{if(paused||over||!afford(bc(k)))return;mode=k;msg('Tap clear ground to build '+k)},'base build-action');
+panelHeading('Naval forces');
+button('dock','Build Dock<small>100 wood · west bank</small>',()=>{if(has('dock')||B.some(b=>!b.side&&b.k==='dock'&&b.hp)||!afford(bc('dock'))||paused||over)return;pay(bc('dock'));B.push(building('dock',430,150,0,0));refreshNavigation(true);msg('Dock under construction on the west bank.');update();},'base build-action');
+button('charge','Dragon’s Charge<small>12s speed and attack boost</small>',()=>{if(clock<dragonReady||paused||over)return;const boats=U.filter(u=>!u.side&&u.k==='dragon'&&u.hp);if(!boats.length)return;dragonReady=clock+60;boats.forEach(u=>u.boostUntil=clock+12);soundEffect('cast');msg('Dragon’s Charge!');update();});
 panelHeading('Recruitment');
 for(let k of trainable)button(k,UNIT_NAMES[k],()=>{
   if(!canTrain(k))return;
@@ -1042,6 +1063,9 @@ function update(){
   if(markup!==lastHudMarkup){hud.innerHTML=markup;lastHudMarkup=markup}
 
   for(let k of ['house','barracks','temple','tower'])buttons[k].disabled=!patron||paused||over||!afford(bc(k));
+  buttons.dock.disabled=!patron||paused||over||!afford(bc('dock'))||B.some(b=>!b.side&&b.k==='dock'&&b.hp);
+  buttons.charge.disabled=!patron||paused||over||clock<dragonReady||!U.some(u=>!u.side&&u.k==='dragon'&&u.hp);
+  labelButton('charge','Dragon’s Charge<small>'+(clock<dragonReady?Math.ceil(dragonReady-clock)+'s cooldown':'12s speed and attack boost')+'</small>');
   for(let k of trainable){
     buttons[k].disabled=!canTrain(k);
     const locked=ageIndex<(UNIT_AGE[k]||0);
@@ -1074,4 +1098,4 @@ function update(){
   buttons.cancelPower.disabled=!powerAim;
   buttons.pause.textContent=paused?'Resume':'Pause';
 }
-c.onpointerdown=e=>{if(!patron||paused||over)return;if(sfxEnabled)unlockAudio();let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));refreshNavigation(true);mode=null;soundEffect('order');update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];if(tapped.k!=='parker')soundEffect('select');msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);soundEffect('order');msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);soundEffect(n?'gather':'order');if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>assignWorker(u,n,i));msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseMusic();stopCues();if(patron){paused=true;update()}}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
+c.onpointerdown=e=>{if(!patron||paused||over)return;if(sfxEnabled)unlockAudio();let r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),p={x:(e.clientX-r.left-(r.width-c.width*scale)/2)/scale,y:(e.clientY-r.top-(r.height-c.height*scale)/2)/scale};if(!scale||p.x<0||p.x>c.width||p.y<0||p.y>c.height)return;refreshVision();if(powerAim){castPower(powerAim,p);return}if(mode){let a=BS[mode];if(!afford(bc(mode)))return;if(!canSee(p)){msg('Explore this location before building.');return}if(water(p)||p.x+a[3]/2>443||p.x<a[3]/2+8||p.x>480||p.y<a[4]+15||p.y>565-a[4]/2||N.some(n=>d(n,p)<n.r+a[3]*.5+8)||B.some(b=>b.hp&&Math.abs(b.x-p.x)<(b.w+a[3])/2+18&&Math.abs(b.y-p.y)<(b.h+a[4])/2+30)){msg('Choose clear ground on your side.');return}pay(bc(mode));B.push(building(mode,p.x,p.y,0,0));refreshNavigation(true);mode=null;soundEffect('order');update();return}let tapped=null,hitRadius=Math.max(24,Math.min(42,14/scale));for(let u of U){if(!u.hp||(u.side&&!canSee(u)))continue;let distance=Math.hypot(p.x-u.x,p.y-(u.y-8));if(distance<hitRadius){hitRadius=distance;tapped=u}}if(tapped&&!tapped.side){S=[tapped];if(tapped.k!=='parker')soundEffect('select');msg(UNIT_NAMES[tapped.k]+' selected');return}if(!S.length)return;let target=tapped&&tapped.side?tapped:B.find(b=>b.side&&b.hp&&canSee(b)&&Math.abs(b.x-p.x)<b.w*.65&&Math.abs(b.y-p.y)<b.h);if(target){let attackers=S.filter(u=>u.k!=='parker');if(!attackers.length){order(S,p);msg('Parker is a scout, not a fighter.');return}order(attackers,p,target);soundEffect('order');msg(attackers.length+' units attacking '+(UNIT_NAMES[target.k]||target.k)+'!');return}let n=N.find(n=>wasSeen(n)&&d(n,p)<n.r+15);order(S,p);soundEffect(n?'gather':'order');if(n){S.filter(u=>u.k==='villager').forEach((u,i)=>assignWorker(u,n,i));msg('Gathering '+n.k+'.')}else msg('Moving selected units.')};reset();function loop(t){let dt=Math.min((t-last)/1000||0,.05);last=t;if(patron&&!paused&&!over)step(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseMusic();stopCues();if(patron){paused=true;update()}}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
